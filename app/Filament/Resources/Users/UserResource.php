@@ -14,12 +14,15 @@ use App\Models\JobTitle;
 use App\Models\User;
 use App\Services\ClientAccountService;
 use App\Services\DataAccessService;
+use App\Services\ImpersonationService;
 use BackedEnum;
 use Closure;
+use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
@@ -557,6 +560,7 @@ class UserResource extends Resource
                     ->sortable(),
             ])
             ->actions([
+                static::impersonateAction(),
                 EditAction::make(),
                 DeleteAction::make(),
             ])
@@ -565,6 +569,27 @@ class UserResource extends Resource
                     DeleteBulkAction::make(),
                 ]),
             ]);
+    }
+
+    /**
+     * Superadmin only: open the panel as this account (see ImpersonationService).
+     */
+    public static function impersonateAction(): Action
+    {
+        return Action::make('impersonate')
+            ->label('Login sebagai')
+            ->icon('heroicon-o-arrow-right-end-on-rectangle')
+            ->color('gray')
+            ->requiresConfirmation()
+            ->modalHeading(fn (User $record): string => "Login sebagai {$record->name}?")
+            ->modalDescription('Anda akan melihat panel persis seperti akun ini sampai menekan "Kembali ke akun saya". Semua tindakan tercatat atas nama akun ini dan aktivitas impersonate dicatat di log.')
+            ->modalSubmitActionLabel('Login sebagai akun ini')
+            ->visible(fn (User $record): bool => app(ImpersonationService::class)->canImpersonate(auth()->user(), $record))
+            ->action(function (User $record, Action $action): void {
+                app(ImpersonationService::class)->start(auth()->user(), $record);
+
+                $action->redirect(Filament::getUrl());
+            });
     }
 
     public static function getPages(): array
