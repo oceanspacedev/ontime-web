@@ -10,7 +10,6 @@ use App\Filament\Resources\FreelanceResource\Pages;
 use App\Filament\Resources\ShiftSchedules\ShiftScheduleResource;
 use App\Models\Employee;
 use App\Models\Freelancer;
-use App\Services\DataAccessService;
 use App\Services\WorkerAccountService;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -33,6 +32,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rules\Unique;
 use UnitEnum;
 
@@ -57,6 +57,26 @@ class FreelanceResource extends Resource
     public static function canViewAny(): bool
     {
         return static::canManageWorkerData();
+    }
+
+    public static function canCreate(): bool
+    {
+        return static::canManageWorkerData('Create');
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return static::canManageWorkerProfile($record, 'Update');
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canManageWorkerProfile($record, 'Delete');
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return static::canManageWorkerData('DeleteAny');
     }
 
     public static function getEloquentQuery(): Builder
@@ -330,7 +350,7 @@ class FreelanceResource extends Resource
                     ->label('Hapus Akun')
                     ->icon('heroicon-o-user-minus')
                     ->color('danger')
-                    ->visible(fn (Freelancer $record): bool => (bool) $record->user_id && static::canManageAccount($record->user) && ! DataAccessService::isCoordinator(auth()->user()))
+                    ->visible(fn (Freelancer $record): bool => (bool) $record->user_id && static::canManageAccount($record->user, 'Delete'))
                     ->requiresConfirmation()
                     ->modalHeading(fn (Freelancer $record) => "Hapus Akun User {$record->full_name}")
                     ->modalDescription('Apakah Anda yakin ingin menghapus akun user ini? Pengguna ini tidak akan dapat login lagi ke sistem.')

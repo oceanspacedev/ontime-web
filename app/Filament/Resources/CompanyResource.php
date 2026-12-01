@@ -59,14 +59,30 @@ class CompanyResource extends Resource
 
     public const LIVENESS_DRIVER_MESSAGE = CompanyPolicyService::LIVENESS_DRIVER_MESSAGE;
 
+    /**
+     * The menu needs "ViewAny:Company" and whole companies in the data access, or the right to add the
+     * first company (a PIC whose Klien has none yet).
+     */
     public static function canViewAny(): bool
     {
-        return static::canManageCompanyData();
+        $user = auth()->user();
+
+        return $user !== null
+            && static::userCan('ViewAny')
+            && ($user->manageableCompanyIds() !== [] || DataAccessService::canCreateCompany($user));
     }
 
     /**
-     * Admin Badan Usaha edits their own companies; the Superadmin and the PIC of a Klien add and remove
-     * them (the PIC only in their own Klien). A company with divisions or workers cannot be deleted.
+     * "Update:Company" edits the companies of the user's data access.
+     */
+    public static function canEdit(Model $record): bool
+    {
+        return static::canManageCompanyData('Update');
+    }
+
+    /**
+     * "Create:Company" adds a company to the user's Klien (the platform picks one). A company with
+     * divisions or workers cannot be deleted.
      */
     public static function canCreate(): bool
     {
@@ -75,23 +91,27 @@ class CompanyResource extends Resource
         return $user !== null && DataAccessService::canCreateCompany($user);
     }
 
+    /**
+     * "Delete:Company" removes a company of the user's own Klien that is inside their data access (any
+     * company for the platform).
+     */
     public static function canDelete(Model $record): bool
     {
         $user = auth()->user();
 
-        if (! $user) {
+        if (! $user || ! static::userCan('Delete')) {
             return false;
         }
 
-        return $user->hasRole('Superadmin')
-            || (DataAccessService::isTenantOwner($user) && $user->tenant_id !== null && (int) $record->getAttribute('tenant_id') === (int) $user->tenant_id);
+        return $user->isPlatformAdmin()
+            || ($user->tenant_id !== null
+                && (int) $record->getAttribute('tenant_id') === (int) $user->tenant_id
+                && $user->canManageCompany($record->getKey()));
     }
 
     public static function canDeleteAny(): bool
     {
-        $user = auth()->user();
-
-        return $user !== null && DataAccessService::canCreateCompany($user);
+        return static::userCan('DeleteAny');
     }
 
     /**
@@ -101,7 +121,7 @@ class CompanyResource extends Resource
     {
         $user = auth()->user();
 
-        if ($user?->hasRole('Superadmin')) {
+        if ($user?->isPlatformAdmin()) {
             $picked = $get('tenant_id') ?? $record?->getAttribute('tenant_id');
 
             return filled($picked) ? (int) $picked : null;
@@ -151,7 +171,7 @@ class CompanyResource extends Resource
                                                 ->placeholder('Tanpa klien')
                                                 ->helperText('Badan usaha tanpa klien tidak terlihat oleh PIC mana pun.')
                                                 ->live()
-                                                ->visible(fn (): bool => (bool) auth()->user()?->hasRole('Superadmin'))
+                                                ->visible(fn (): bool => (bool) auth()->user()?->isPlatformAdmin())
                                                 ->columnSpanFull(),
 
                                             TextInput::make('name')
@@ -295,7 +315,7 @@ class CompanyResource extends Resource
                     ->label('Klien')
                     ->searchable()
                     ->sortable()
-                    ->visible(fn (): bool => (bool) auth()->user()?->hasRole('Superadmin')),
+                    ->visible(fn (): bool => (bool) auth()->user()?->isPlatformAdmin()),
                 TextColumn::make('name')
                     ->label('Nama Perusahaan')
                     ->searchable()

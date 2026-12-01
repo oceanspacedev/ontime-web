@@ -19,7 +19,8 @@ class PresensiWidget extends Widget
     {
         $user = auth()->user();
 
-        if (! $user || $user->hasRole('Superadmin')) {
+        // The platform owner has no worker profile to check in as.
+        if (! $user || $user->isPlatformAdmin() || ! $user->can('View:PresensiWidget')) {
             return false;
         }
 

@@ -41,39 +41,42 @@ Route::prefix('v1')->group(function () {
         Route::get('/shield/roles', [ShieldApiController::class, 'indexRoles'])->middleware('can:ViewAny:Role');
         Route::get('/shield/permissions', [ShieldApiController::class, 'indexPermissions'])->middleware('can:ViewAny:Role');
 
-        // Attendance Presensi
-        Route::get('/attendance/today', [AttendanceApiController::class, 'today']);
-        Route::get('/attendance/cover-options', [AttendanceApiController::class, 'coverOptions']);
-        Route::post('/attendance/liveness-challenge', [AttendanceApiController::class, 'livenessChallenge']);
-        Route::post('/attendance/check-in', [AttendanceApiController::class, 'checkIn']);
-        Route::post('/attendance/check-out', [AttendanceApiController::class, 'checkOut']);
-        Route::post('/attendance/master-face', [AttendanceApiController::class, 'registerMasterFace']);
-        Route::delete('/attendance/master-face', [AttendanceApiController::class, 'deleteMasterFace']);
-        Route::get('/attendances', [AttendanceApiController::class, 'index']);
-        Route::get('/attendances/{id}', [AttendanceApiController::class, 'show'])->where('id', '[0-9]{1,18}');
+        // Attendance Presensi: the panel's Absen Hari Ini ("View:AbsenHariIni"). The list follows the data
+        // access: the user's own records plus the workers and outlets in reach.
+        Route::middleware('can:View:AbsenHariIni')->group(function () {
+            Route::get('/attendance/today', [AttendanceApiController::class, 'today']);
+            Route::get('/attendance/cover-options', [AttendanceApiController::class, 'coverOptions']);
+            Route::post('/attendance/liveness-challenge', [AttendanceApiController::class, 'livenessChallenge']);
+            Route::post('/attendance/check-in', [AttendanceApiController::class, 'checkIn']);
+            Route::post('/attendance/check-out', [AttendanceApiController::class, 'checkOut']);
+            Route::post('/attendance/master-face', [AttendanceApiController::class, 'registerMasterFace']);
+            Route::delete('/attendance/master-face', [AttendanceApiController::class, 'deleteMasterFace']);
+            Route::get('/attendances', [AttendanceApiController::class, 'index']);
+            Route::get('/attendances/{id}', [AttendanceApiController::class, 'show'])->where('id', '[0-9]{1,18}');
+        });
 
-        // Leave Requests
-        Route::get('/leave-requests', [LeaveRequestApiController::class, 'index']);
-        Route::post('/leave-requests', [LeaveRequestApiController::class, 'store']);
+        // Leave, overtime and correction requests: listing, filing, changing and cancelling the user's own
+        // needs "Create:<Model>". Opening one (show) is for its requester and its approvers (canOpen).
+        Route::get('/leave-requests', [LeaveRequestApiController::class, 'index'])->middleware('can:Create:LeaveRequest');
+        Route::post('/leave-requests', [LeaveRequestApiController::class, 'store'])->middleware('can:Create:LeaveRequest');
         Route::get('/leave-requests/{id}', [LeaveRequestApiController::class, 'show'])->where('id', '[0-9]{1,18}');
-        Route::put('/leave-requests/{id}', [LeaveRequestApiController::class, 'update'])->where('id', '[0-9]{1,18}');
-        Route::delete('/leave-requests/{id}', [LeaveRequestApiController::class, 'destroy'])->where('id', '[0-9]{1,18}');
+        Route::put('/leave-requests/{id}', [LeaveRequestApiController::class, 'update'])->middleware('can:Create:LeaveRequest')->where('id', '[0-9]{1,18}');
+        Route::delete('/leave-requests/{id}', [LeaveRequestApiController::class, 'destroy'])->middleware('can:Create:LeaveRequest')->where('id', '[0-9]{1,18}');
 
-        // Overtime Requests
-        Route::get('/overtime-requests', [OvertimeRequestApiController::class, 'index']);
-        Route::post('/overtime-requests', [OvertimeRequestApiController::class, 'store']);
+        Route::get('/overtime-requests', [OvertimeRequestApiController::class, 'index'])->middleware('can:Create:OvertimeRequest');
+        Route::post('/overtime-requests', [OvertimeRequestApiController::class, 'store'])->middleware('can:Create:OvertimeRequest');
         Route::get('/overtime-requests/{id}', [OvertimeRequestApiController::class, 'show'])->where('id', '[0-9]{1,18}');
-        Route::put('/overtime-requests/{id}', [OvertimeRequestApiController::class, 'update'])->where('id', '[0-9]{1,18}');
-        Route::delete('/overtime-requests/{id}', [OvertimeRequestApiController::class, 'destroy'])->where('id', '[0-9]{1,18}');
+        Route::put('/overtime-requests/{id}', [OvertimeRequestApiController::class, 'update'])->middleware('can:Create:OvertimeRequest')->where('id', '[0-9]{1,18}');
+        Route::delete('/overtime-requests/{id}', [OvertimeRequestApiController::class, 'destroy'])->middleware('can:Create:OvertimeRequest')->where('id', '[0-9]{1,18}');
 
-        // Attendance Corrections
-        Route::get('/attendance-corrections', [AttendanceCorrectionApiController::class, 'index']);
-        Route::post('/attendance-corrections', [AttendanceCorrectionApiController::class, 'store']);
+        Route::get('/attendance-corrections', [AttendanceCorrectionApiController::class, 'index'])->middleware('can:Create:AttendanceCorrection');
+        Route::post('/attendance-corrections', [AttendanceCorrectionApiController::class, 'store'])->middleware('can:Create:AttendanceCorrection');
         Route::get('/attendance-corrections/{id}', [AttendanceCorrectionApiController::class, 'show'])->where('id', '[0-9]{1,18}');
-        Route::put('/attendance-corrections/{id}', [AttendanceCorrectionApiController::class, 'update'])->where('id', '[0-9]{1,18}');
-        Route::delete('/attendance-corrections/{id}', [AttendanceCorrectionApiController::class, 'destroy'])->where('id', '[0-9]{1,18}');
+        Route::put('/attendance-corrections/{id}', [AttendanceCorrectionApiController::class, 'update'])->middleware('can:Create:AttendanceCorrection')->where('id', '[0-9]{1,18}');
+        Route::delete('/attendance-corrections/{id}', [AttendanceCorrectionApiController::class, 'destroy'])->middleware('can:Create:AttendanceCorrection')->where('id', '[0-9]{1,18}');
 
-        // Resignation Requests
+        // Resignation: filing, changing and withdrawing one's own needs an employee profile and "Create:Resignation";
+        // the list (own plus those in the data access) needs it or "ViewAny:Resignation" (checked by the controller).
         Route::get('/resignations', [ResignationApiController::class, 'index']);
         Route::post('/resignations', [ResignationApiController::class, 'store']);
         Route::get('/resignations/{id}', [ResignationApiController::class, 'show'])->where('id', '[0-9]{1,18}');
@@ -89,11 +92,13 @@ Route::prefix('v1')->group(function () {
         Route::post('/shift-swaps/{id}/decline', [ShiftSwapRequestApiController::class, 'decline'])->where('id', '[0-9]{1,18}');
         Route::post('/shift-swaps/{id}/cancel', [ShiftSwapRequestApiController::class, 'cancel'])->where('id', '[0-9]{1,18}');
 
-        // Approval Actions
+        // Approval Saya: the inbox holds what the user may act on ("View:ApprovalSaya", or a stage naming
+        // them); processing checks the stage itself (ApprovalFlowService::isUserAuthorizedToApprove).
         Route::get('/approvals/pending', [ApprovalApiController::class, 'pending']);
         Route::put('/approvals/{type}/{id}/process', [ApprovalApiController::class, 'process'])->where('id', '[0-9]{1,18}');
 
-        // Team (Koordinator / Admin): roster per outlet, schedules and freelancers
+        // Team: roster per outlet, schedules ("ViewAny/Update:ShiftSchedule"), freelancers ("*:Freelancer")
+        // and the monthly recap ("ViewAny:Attendance"), for the workers in the data access (TeamApiController).
         Route::get('/team/roster', [TeamApiController::class, 'roster']);
         Route::get('/team/week', [TeamApiController::class, 'week']);
         Route::get('/team/options', [TeamApiController::class, 'options']);
@@ -169,7 +174,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/master/users', [MasterDataApiController::class, 'users'])->middleware('can:ViewAny:User');
         Route::get('/master/users/{id}', [MasterDataApiController::class, 'showUser'])->middleware('can:ViewAny:User')->where('id', '[0-9]{1,18}');
 
-        // Reports & Calendar APIs
+        // Reports & Calendar: Kalender Cuti ("View:KalenderCuti") and Laporan Absensi ("View:LaporanAbsensi" or
+        // "ViewAny:Attendance"), checked by the controller over the data access.
         Route::get('/kalender-cuti', [ReportAndCalendarApiController::class, 'kalenderCuti']);
         Route::get('/laporan-absensi', [ReportAndCalendarApiController::class, 'laporanAbsensi']);
     });

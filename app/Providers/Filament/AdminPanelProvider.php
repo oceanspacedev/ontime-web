@@ -4,6 +4,7 @@ namespace App\Providers\Filament;
 
 use App\Filament\Widgets\PresensiWidget;
 use App\Filament\Widgets\UserProfileWidget;
+use App\Services\ImpersonationService;
 use App\Support\ObservabilityAccess;
 use App\Support\WasteReport;
 use Apriansyahrs\MekayaTheme\Auth\MekayaLogin;
@@ -40,10 +41,16 @@ class AdminPanelProvider extends PanelProvider
                 PanelsRenderHook::AUTH_LOGIN_FORM_AFTER,
                 fn () => view('auth.login-extra'),
             )
-            // OneSignal web push: links the signed-in user's browser for reminders and approvals.
+            // OneSignal web push: links the signed-in user's browser for reminders and approvals. Skipped while a
+            // Superadmin impersonates, so the account's pushes never go to the Superadmin's browser.
             ->renderHook(
                 PanelsRenderHook::BODY_END,
-                fn () => view('filament.hooks.onesignal'),
+                fn () => app(ImpersonationService::class)->isImpersonating() ? '' : view('filament.hooks.onesignal'),
+            )
+            // "Login sebagai" banner with the way back to the Superadmin's own account.
+            ->renderHook(
+                PanelsRenderHook::BODY_START,
+                fn () => view('filament.hooks.impersonation-banner'),
             )
             ->databaseNotifications()
             ->databaseTransactions()

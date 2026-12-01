@@ -12,6 +12,7 @@ use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -153,11 +154,28 @@ class User extends Authenticatable implements FilamentUser
     }
 
     /**
-     * The PIC of a Klien: an Admin who also adds Badan Usaha and Admin accounts for their client.
+     * The owner of a Klien: an account of a Klien that may add its Badan Usaha ("Create:Company", the
+     * PIC by default). Never the platform owner, who stands outside every Klien.
      */
     public function isTenantOwner(): bool
     {
-        return $this->hasRole(SystemRole::Pic->value) && ! $this->isPlatformAdmin();
+        return $this->tenant_id !== null && ! $this->isPlatformAdmin() && $this->can('Create:Company');
+    }
+
+    /**
+     * Accounts holding $permission, directly or through one of their roles. Unlike spatie's
+     * permission() scope, a permission name that was never created matches nobody instead of throwing.
+     *
+     * @param  Builder<User>  $query
+     * @return Builder<User>
+     */
+    public function scopeHoldingPermission(Builder $query, string $permission): Builder
+    {
+        $named = fn (Builder $permissions): Builder => $permissions->where('name', $permission)->where('guard_name', 'web');
+
+        return $query->where(fn (Builder $holders): Builder => $holders
+            ->whereHas('permissions', $named)
+            ->orWhereHas('roles.permissions', $named));
     }
 
     public function tenant(): BelongsTo
@@ -266,7 +284,8 @@ class User extends Authenticatable implements FilamentUser
     }
 
     /**
-     * Superadmin, or an Admin whose data access covers at least one company or division.
+     * Whether the data access reaches at least one company or division (always for the platform). What
+     * the user may do there comes from their permissions.
      */
     public function canManageWorkers(): bool
     {
@@ -303,13 +322,16 @@ class User extends Authenticatable implements FilamentUser
         return DataAccessService::canManageCompany($this, $companyId);
     }
 
+    /**
+     * Whether $employee is this account's own employee profile, whose requests it follows.
+     */
     public function canTrackApprovalProgressFor(?Employee $employee = null): bool
     {
         if (! $employee) {
             return false;
         }
 
-        return $this->hasRole('Employee') && $this->employee?->is($employee);
+        return (bool) $this->employee?->is($employee);
     }
 
     /**

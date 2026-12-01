@@ -353,7 +353,7 @@ class SuperadminMonitorDailyJourneyTest extends TestCase
     {
         $this->actingAs($this->pic($this->klienA));
 
-        $this->assertNotContains('Superadmin', ApprovalFlowService::APPROVER_ROLES);
+        $this->assertNotContains('Superadmin', ApprovalFlowService::approverRoleNames());
         $this->assertArrayNotHasKey('Superadmin', ApprovalFlowResource::approverRoleOptions());
         $this->assertArrayNotHasKey($this->superadmin->id, ApprovalFlowService::approverUserOptions($this->companyA->id));
         $this->assertFalse(ApprovalFlowService::hasHolderForRole('Superadmin', $this->companyA->id));

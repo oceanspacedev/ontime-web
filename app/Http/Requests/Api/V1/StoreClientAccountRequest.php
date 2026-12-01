@@ -13,7 +13,7 @@ class StoreClientAccountRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        ClientAdminGate::ensureManagesAccounts($this->user());
+        ClientAdminGate::ensureManagesAccounts($this->user(), 'Create');
         ClientAdminGate::ensureNotPlatformAdmin($this->user());
 
         return true;

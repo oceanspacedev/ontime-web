@@ -45,9 +45,27 @@ class TenantResource extends Resource
 
     protected static ?int $navigationSort = 0;
 
+    /**
+     * Clients are the platform's own business: only the platform owner sees and changes them.
+     */
     public static function canViewAny(): bool
     {
-        return (bool) auth()->user()?->hasRole('Superadmin');
+        return (bool) auth()->user()?->isPlatformAdmin();
+    }
+
+    public static function canCreate(): bool
+    {
+        return static::canViewAny();
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return static::canViewAny();
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return static::canViewAny();
     }
 
     public static function canDelete(Model $record): bool

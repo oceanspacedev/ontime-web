@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ApprovalFlows;
 
+use App\Enums\SystemRole;
 use App\Filament\Concerns\ScopesToManagedCompanies;
 use App\Filament\Resources\ApprovalFlows\Pages\CreateApprovalFlow;
 use App\Filament\Resources\ApprovalFlows\Pages\EditApprovalFlow;
@@ -29,6 +30,7 @@ use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Spatie\Permission\Models\Role;
 use UnitEnum;
 
@@ -50,9 +52,37 @@ class ApprovalFlowResource extends Resource
 
     protected static ?int $navigationSort = 2;
 
+    /**
+     * The flows are kept per company, but their permissions are "Action:ApprovalFlow".
+     */
+    public static function permissionFor(string $action): string
+    {
+        return $action.':ApprovalFlow';
+    }
+
     public static function canViewAny(): bool
     {
         return static::canManageCompanyData();
+    }
+
+    public static function canCreate(): bool
+    {
+        return static::canManageCompanyData('Create');
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return static::canManageCompanyData('Update');
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canManageCompanyData('Delete');
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return static::canManageCompanyData('DeleteAny');
     }
 
     public static function getEloquentQuery(): Builder
@@ -117,13 +147,19 @@ class ApprovalFlowResource extends Resource
     }
 
     /**
-     * Only roles that can act on a stage; any other role would leave requests stuck there.
+     * Only roles that can act on a stage (they hold the approval inbox, "View:ApprovalSaya"); any other
+     * role would leave requests stuck there. The Superadmin is never a stage.
      *
      * @return array<string, string>
      */
     public static function approverRoleOptions(): array
     {
-        return Role::query()->whereIn('name', ApprovalFlowService::APPROVER_ROLES)->pluck('name', 'name')->all();
+        return Role::query()
+            ->where('name', '!=', SystemRole::Superadmin->value)
+            ->whereHas('permissions', fn (Builder $permissions) => $permissions->where('name', 'View:ApprovalSaya'))
+            ->orderBy('name')
+            ->pluck('name', 'name')
+            ->all();
     }
 
     /**

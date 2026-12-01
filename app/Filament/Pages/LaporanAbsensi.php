@@ -59,9 +59,12 @@ class LaporanAbsensi extends Page implements HasForms, HasTable
 
     protected static ?int $navigationSort = 3;
 
-    public static function shouldRegisterNavigation(): bool
+    /**
+     * "View:LaporanAbsensi"; the report covers the user's own attendance and the workers in their data access.
+     */
+    public static function canAccess(): bool
     {
-        return ! DataAccessService::isCoordinator(auth()->user());
+        return (bool) auth()->user()?->can('View:LaporanAbsensi');
     }
 
     protected string $view = 'filament.pages.laporan-absensi';
@@ -417,7 +420,7 @@ class LaporanAbsensi extends Page implements HasForms, HasTable
                     ->modalDescription('Apakah Anda yakin ingin menghapus data absensi ini? Setelah dihapus, status absensi user pada tanggal ini akan di-reset.')
                     // Recorded as an admin correction holding the deleted values.
                     ->using(fn (Attendance $record): bool => AttendanceResource::deleteWithAudit($record))
-                    ->visible(fn (): bool => (bool) auth()->user()?->hasAnyRole(['Superadmin', 'Admin'])),
+                    ->visible(fn (): bool => (bool) auth()->user()?->can('Delete:Attendance')),
             ])
             ->bulkActions([
                 BulkActionGroup::make([
@@ -427,7 +430,7 @@ class LaporanAbsensi extends Page implements HasForms, HasTable
                         ->modalHeading('Hapus Absensi User Terpilih')
                         ->modalDescription('Apakah Anda yakin ingin menghapus semua data absensi terpilih?')
                         ->using(fn (Collection $records) => $records->each(fn (Attendance $record): bool => AttendanceResource::deleteWithAudit($record)))
-                        ->visible(fn (): bool => (bool) auth()->user()?->hasAnyRole(['Superadmin', 'Admin'])),
+                        ->visible(fn (): bool => (bool) auth()->user()?->can('DeleteAny:Attendance')),
                 ]),
             ]);
     }

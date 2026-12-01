@@ -13,6 +13,7 @@ use App\Models\Shift;
 use App\Models\ShiftSchedule;
 use App\Models\User;
 use App\Notifications\AttendanceReminderNotification;
+use App\Support\RolePermissions;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -304,7 +305,8 @@ final class AttendanceReminderService
     }
 
     /**
-     * One push per coordinator listing the people in their brands who just passed the check-in tolerance.
+     * One push per coordinator ("Notify:TeamAttendance") listing the people in their data access who just
+     * passed the check-in tolerance. The platform Superadmin is never notified about a client's crew.
      *
      * @param  list<array{worker: Model}>  $missing
      */
@@ -315,8 +317,8 @@ final class AttendanceReminderService
         }
 
         $sent = 0;
-        $coordinators = User::role('Koordinator')->with('tenant')->where('is_active', true)->get()
-            ->filter(fn (User $user): bool => self::maySignIn($user) && DataAccessService::isCoordinator($user));
+        $coordinators = User::query()->holdingPermission(RolePermissions::NOTIFY_TEAM_ATTENDANCE)->with('tenant')->where('is_active', true)->get()
+            ->filter(fn (User $user): bool => self::maySignIn($user) && ! $user->isPlatformAdmin());
 
         foreach ($coordinators as $coordinator) {
             /** @var Collection<int, string> $names */

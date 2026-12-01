@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\AttendanceStatus;
+use App\Enums\SystemRole;
 use App\Models\ApprovalFlow;
 use App\Models\ApprovalRequestStep;
 use App\Models\Attendance;
@@ -16,6 +17,7 @@ use App\Models\ShiftSwapRequest;
 use App\Models\User;
 use App\Notifications\ApprovalRequestedNotification;
 use App\Notifications\ApprovalResolvedNotification;
+use App\Support\RolePermissions;
 use Carbon\Carbon;
 use Filament\Notifications\Notification;
 use Illuminate\Database\Eloquent\Model;
@@ -43,20 +45,10 @@ class ApprovalFlowService
     ];
 
     /**
-     * Roles that can act on an approval stage; a stage set to any other role could never be approved.
-     * The platform Superadmin is not one: each client approves its own requests.
-     *
-     * @var list<string>
+     * The approval inbox (Approval Saya). Holders can ever have something to approve and can be set as a
+     * stage's approver; anyone else only sees requests on a stage that names them directly.
      */
-    public const APPROVER_ROLES = ['Approver', 'BOD', 'Admin', 'Koordinator'];
-
-    /**
-     * Roles that can ever have something in the approval inbox. Anyone else only sees requests on a
-     * stage that names them directly.
-     *
-     * @var list<string>
-     */
-    public const INBOX_ROLES = ['Approver', 'BOD', 'Admin', 'Koordinator', 'Superadmin'];
+    public const INBOX_PERMISSION = 'View:ApprovalSaya';
 
     /**
      * Shown when a request changed (approved, rejected or moved to another stage) between the moment
@@ -72,7 +64,24 @@ class ApprovalFlowService
     private const PENDING_STATUSES = ['pending', 'pending_approval'];
 
     /**
-     * Users who can be named as a stage's approver for the company: active, holding an approval role,
+     * Roles a stage can be set to: the roles holding the approval inbox; a stage set to any other role
+     * could never be approved. The platform Superadmin is not one: each client approves its own requests.
+     *
+     * @return list<string>
+     */
+    public static function approverRoleNames(): array
+    {
+        return Role::query()
+            ->where('guard_name', 'web')
+            ->where('name', '!=', SystemRole::Superadmin->value)
+            ->whereHas('permissions', fn ($query) => $query->where('name', self::INBOX_PERMISSION))
+            ->orderBy('name')
+            ->pluck('name')
+            ->all();
+    }
+
+    /**
+     * Users who can be named as a stage's approver for the company: active, holding the approval inbox,
      * and with data access reaching that company. Anyone else would approve requests they cannot see.
      *
      * @return array<int, string>
@@ -85,8 +94,8 @@ class ApprovalFlowService
 
         return User::query()
             ->where('is_active', true)
-            ->whereHas('roles', fn ($query) => $query->whereIn('name', self::APPROVER_ROLES))
-            ->whereDoesntHave('roles', fn ($query) => $query->where('name', 'Superadmin'))
+            ->holdingPermission(self::INBOX_PERMISSION)
+            ->whereDoesntHave('roles', fn ($query) => $query->where('name', SystemRole::Superadmin->value))
             ->orderBy('name')
             ->get()
             ->filter(function (User $user) use ($companyId): bool {
@@ -125,7 +134,7 @@ class ApprovalFlowService
             ->with('roles')
             ->get()
             ->contains(function (User $user) use ($companyId, $divisionId, $alsoPlacement): bool {
-                if ($user->hasRole('Superadmin')) {
+                if ($user->isPlatformAdmin()) {
                     return false;
                 }
 
@@ -162,7 +171,7 @@ class ApprovalFlowService
         $user = User::query()
             ->whereKey($userId)
             ->where('is_active', true)
-            ->whereDoesntHave('roles', fn ($query) => $query->where('name', 'Superadmin'))
+            ->whereDoesntHave('roles', fn ($query) => $query->where('name', SystemRole::Superadmin->value))
             ->first();
 
         return $user !== null && self::sameTenant($user, $tenantId);
@@ -297,7 +306,7 @@ class ApprovalFlowService
      */
     public function getPendingRequestsForUser(User $user, string $modelClass): Collection
     {
-        if (! $user->hasAnyRole(self::INBOX_ROLES) && ! $this->isNamedOnPendingStep($user)) {
+        if (! $user->can(self::INBOX_PERMISSION) && ! $this->isNamedOnPendingStep($user)) {
             return (new $modelClass)->newCollection();
         }
 
@@ -308,7 +317,7 @@ class ApprovalFlowService
             // shift-swaps:expire saves it as expired.
             ->when(method_exists($modelClass, 'scopeNotOverdue'), fn ($query) => $query->notOverdue())
             ->when(
-                ! $user->hasRole('Superadmin') && method_exists($modelClass, 'scopeWhereWorkerInCompanies'),
+                ! $user->isPlatformAdmin() && method_exists($modelClass, 'scopeWhereWorkerInCompanies'),
                 fn ($query) => $query->whereWorkerInCompanies(DataAccessService::tenantCompanyIds($user)),
             )
             ->get()
@@ -371,7 +380,7 @@ class ApprovalFlowService
             $type = $step['approver_type'] ?? 'role';
             $role = $step['approver_role'] ?? null;
 
-            if (($type === 'role' && ! in_array($role, self::APPROVER_ROLES, true))
+            if (($type === 'role' && ! in_array($role, self::approverRoleNames(), true))
                 || ($type === 'user' && ! array_key_exists((int) ($step['user_id'] ?? 0), self::approverUserOptions($company->id)))) {
                 throw ValidationException::withMessages(['steps' => 'Tahap '.($index + 1).' belum memilih approver, atau approver-nya tidak punya akses ke badan usaha ini.']);
             }
@@ -613,12 +622,13 @@ class ApprovalFlowService
 
         // Superadmin Override: the platform owner may still step in on any pending step (support), except
         // on their own request. They are never notified and never staff a stage.
-        if ($user->hasRole('Superadmin')) {
+        if ($user->isPlatformAdmin()) {
             return ! $isOwnRequest;
         }
 
-        // Admin and Koordinator Override: same authority, limited to the workers inside their data access
-        if ($workerProfile && $user->hasAnyRole(['Admin', 'Koordinator']) && $user->canManageWorker($workerProfile)
+        // Any-stage override (Admin, PIC and Koordinator by default): same authority, limited to the workers
+        // inside their data access
+        if ($workerProfile && $user->can(RolePermissions::APPROVE_ANY_STAGE) && $user->canManageWorker($workerProfile)
             && ($counterpart === null || $user->canManageWorker($counterpart))) {
             return ! $isOwnRequest;
         }
@@ -672,7 +682,7 @@ class ApprovalFlowService
 
             $currentStepOrder = (int) ($request->current_step ?? 1);
             $maxSteps = (int) $request->approvalSteps()->max('step_order');
-            $closesAllStages = $this->closesAllStages($user);
+            $closesAllStages = self::closesAllStages($user);
             $isFinalApproval = $closesAllStages || $currentStepOrder >= $maxSteps;
 
             if ($request instanceof LeaveRequest && $isFinalApproval) {
@@ -906,11 +916,22 @@ class ApprovalFlowService
 
     /**
      * A coordinator decides for the crew of their brands, so one approval from them settles every
-     * remaining stage instead of one tap per stage. Admin and Superadmin keep acting per stage.
+     * remaining stage instead of one tap per stage ("ApproveAllStages:Approval"). Everyone else, the
+     * platform Superadmin included, acts per stage, and so does an account that also holds a role
+     * approving any stage one at a time ("ApproveAnyStage:Approval" without the fast path, the Admin by
+     * default): permissions only add up, so the per-stage role decides for a coordinator who is also HR.
      */
-    private function closesAllStages(User $user): bool
+    public static function closesAllStages(User $user): bool
     {
-        return $user->hasRole('Koordinator') && ! $user->hasAnyRole(['Superadmin', 'Admin']);
+        if ($user->isPlatformAdmin() || ! $user->can(RolePermissions::APPROVE_ALL_STAGES)) {
+            return false;
+        }
+
+        return ! Role::query()
+            ->whereIn('id', $user->roles()->select('roles.id'))
+            ->whereHas('permissions', fn ($query) => $query->where('name', RolePermissions::APPROVE_ANY_STAGE))
+            ->whereDoesntHave('permissions', fn ($query) => $query->where('name', RolePermissions::APPROVE_ALL_STAGES))
+            ->exists();
     }
 
     /**
@@ -1002,39 +1023,47 @@ class ApprovalFlowService
     {
         $step = $requestModel->approvalSteps()->where('step_order', (int) ($requestModel->current_step ?? 1))->first();
 
-        // Coordinators decide for the crew of their brands, so they hear about every request there.
-        // Admins act on any stage too, but only hear about the stages set to them, to keep the noise down.
-        $roles = ['Approver', 'BOD', 'Koordinator'];
-
-        if ($step?->approver_type === 'role' && filled($step->approver_role)) {
-            $roles[] = $step->approver_role;
-        }
+        // Whoever settles every stage at once (the store coordinators) decides for the crew of their brands,
+        // so they hear about every request there. Holders of "any stage" (Admins) act on any stage too, but
+        // only hear about the stages set to them, to keep the noise down.
+        $permissions = [RolePermissions::APPROVE_ALL_STAGES];
 
         // The platform Superadmin can act on anything, but is never notified about a client's requests.
-        $withoutPlatform = fn (Collection $users): Collection => $users->reject(fn (User $user): bool => $user->hasRole('Superadmin'))->values();
+        $withoutPlatform = fn (Collection $users): Collection => $users->reject(fn (User $user): bool => $user->isPlatformAdmin())->values();
 
-        $recipients = $withoutPlatform($this->usersWithRoles($requestModel, $step, $roles));
+        $recipients = $withoutPlatform($this->candidateApprovers($requestModel, $step, $permissions));
 
         // A stage nobody holds, with no coordinator covering the worker, would reach no one: the Admins
         // of the company hear about it as well.
         if ($step && $recipients->isEmpty() && ! $this->stageHasHolder($requestModel, $step)) {
-            $recipients = $withoutPlatform($this->usersWithRoles($requestModel, $step, [...$roles, 'Admin']));
+            $recipients = $withoutPlatform($this->candidateApprovers($requestModel, $step, [...$permissions, RolePermissions::APPROVE_ANY_STAGE]));
         }
 
         return $recipients;
     }
 
     /**
-     * @param  list<string>  $roles
+     * Active accounts that can act on the step: the user it names, the holders of its role, and the
+     * holders of any of $permissions, each still checked by isUserAuthorizedToApprove().
+     *
+     * @param  list<string>  $permissions
      * @return Collection<int, User>
      */
-    private function usersWithRoles(Model $requestModel, ?ApprovalRequestStep $step, array $roles): Collection
+    private function candidateApprovers(Model $requestModel, ?ApprovalRequestStep $step, array $permissions): Collection
     {
+        $stepRole = $step?->approver_type === 'role' && filled($step->approver_role) ? (string) $step->approver_role : null;
+
         return User::query()
             ->where('is_active', true)
-            ->where(fn ($query) => $query
-                ->whereHas('roles', fn ($roleQuery) => $roleQuery->whereIn('name', array_unique($roles)))
-                ->when($step?->approver_type === 'user' && $step->user_id, fn ($byUser) => $byUser->orWhere('id', $step->user_id)))
+            ->where(function ($query) use ($step, $stepRole, $permissions): void {
+                foreach ($permissions as $permission) {
+                    $query->orWhere(fn ($holders) => $holders->holdingPermission($permission));
+                }
+
+                $query
+                    ->when($stepRole !== null, fn ($byRole) => $byRole->orWhereHas('roles', fn ($roleQuery) => $roleQuery->where('name', $stepRole)))
+                    ->when($step?->approver_type === 'user' && $step->user_id, fn ($byUser) => $byUser->orWhere('id', $step->user_id));
+            })
             ->with('roles')
             ->get()
             ->filter(fn (User $user) => $this->isUserAuthorizedToApprove($requestModel, $user));

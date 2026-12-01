@@ -71,7 +71,7 @@ class ClientAdminApiController extends Controller
 
     public function policy(Request $request, int $id): JsonResponse
     {
-        $company = ClientAdminGate::company($request->user(), $id);
+        $company = ClientAdminGate::company($request->user(), $id, 'View:Company');
 
         return response()->json([
             'data' => $this->policyData($company),
@@ -97,7 +97,7 @@ class ClientAdminApiController extends Controller
 
     public function locations(Request $request, int $id): JsonResponse
     {
-        $company = ClientAdminGate::company($request->user(), $id);
+        $company = ClientAdminGate::company($request->user(), $id, 'ViewAny:CompanyLocation');
 
         return response()->json([
             'data' => $company->locations()->orderBy('name')->get()->map(fn (CompanyLocation $location): array => $this->locationData($location))->values(),
@@ -124,7 +124,7 @@ class ClientAdminApiController extends Controller
 
     public function divisions(Request $request, int $id): JsonResponse
     {
-        $company = ClientAdminGate::company($request->user(), $id);
+        $company = ClientAdminGate::company($request->user(), $id, 'ViewAny:Division');
         $divisions = $company->divisions()->get();
         $paths = $this->divisionPaths($divisions);
 

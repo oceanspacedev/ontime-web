@@ -38,6 +38,7 @@
             latStatePath: @js($latStatePath),
             lngStatePath: @js($lngStatePath),
             mapId: @js($mapId),
+            googleMapsKey: @js($getGoogleMapsKey()),
         })"
         x-init="init()"
         class="space-y-3"
@@ -137,11 +138,16 @@
             x-cloak
             class="rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/20 px-3 py-2.5 text-sm"
         >
-            <p class="font-medium text-amber-700 dark:text-amber-400">Lokasi tidak ditemukan di database OpenStreetMap.</p>
+            <p class="font-medium text-amber-700 dark:text-amber-400">Lokasi tidak ditemukan.</p>
             <p class="mt-0.5 text-amber-600 dark:text-amber-500 text-xs">
                 Coba kata kunci lebih singkat seperti nama kota atau kecamatan, gunakan tombol <strong>GPS Saya</strong> jika sedang berada di lokasi tersebut, atau klik/drag marker di peta secara manual.
             </p>
         </div>
+
+        {{-- ── Google Maps refused the key: the picker carries on with OpenStreetMap ── --}}
+        <p x-show="googleFailed" x-cloak class="text-xs text-amber-600 dark:text-amber-400">
+            Google Maps tidak tersedia (API key ditolak atau belum aktif), peta memakai OpenStreetMap.
+        </p>
 
         {{-- ── Map Container ── --}}
         <div
@@ -227,8 +233,51 @@
     @push('scripts')
         <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
         <script>
-        function mapPickerAlpine({ initialLat, initialLng, latStatePath, lngStatePath, mapId }) {
+        /**
+         * Loads the Google Maps JS API once per page; every picker on the page shares the same promise.
+         * A refused key (gm_authFailure) or a failed script load tells every picker to fall back to OpenStreetMap.
+         */
+        window.ontimeLoadGoogleMaps = window.ontimeLoadGoogleMaps || function (key) {
+            if (window.ontimeGoogleMapsPromise) {
+                return window.ontimeGoogleMapsPromise;
+            }
+
+            const failed = () => window.dispatchEvent(new CustomEvent('ontime-google-maps-failed'));
+
+            window.ontimeGoogleMapsPromise = new Promise((resolve, reject) => {
+                if (window.google?.maps?.importLibrary) {
+                    resolve();
+                    return;
+                }
+
+                window.ontimeGoogleMapsReady = () => resolve();
+                window.gm_authFailure = () => {
+                    failed();
+                    reject(new Error('Google Maps API key ditolak.'));
+                };
+
+                const script = document.createElement('script');
+                script.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(key)
+                    + '&libraries=places&loading=async&language=id&region=ID&callback=ontimeGoogleMapsReady';
+                script.async = true;
+                script.onerror = () => {
+                    failed();
+                    reject(new Error('Google Maps gagal dimuat.'));
+                };
+                document.head.appendChild(script);
+            });
+
+            return window.ontimeGoogleMapsPromise;
+        };
+
+        function mapPickerAlpine({ initialLat, initialLng, latStatePath, lngStatePath, mapId, googleMapsKey }) {
+            // Google Maps objects stay outside Alpine's reactive state: its proxies break the Maps API.
+            const gm = { map: null, marker: null, geocoder: null };
+
             return {
+                provider: 'osm',
+                googleFailed: false,
+
                 map: null,
                 marker: null,
 
@@ -248,10 +297,81 @@
 
                 // ── Init ──────────────────────────────────────────────────
                 init() {
+                    this.provider = googleMapsKey ? 'google' : 'osm';
+                    window.addEventListener('ontime-google-maps-failed', () => this.fallBackToOsm());
                     this.$nextTick(() => this.initMap());
                 },
 
                 initMap() {
+                    if (this.provider === 'google') {
+                        this.initGoogleMap();
+                    } else {
+                        this.initLeafletMap();
+                    }
+                },
+
+                // ── Google Maps ───────────────────────────────────────────
+                async initGoogleMap() {
+                    const container = document.getElementById(mapId);
+                    if (!container) return;
+
+                    try {
+                        await window.ontimeLoadGoogleMaps(googleMapsKey);
+                        const { Map } = await google.maps.importLibrary('maps');
+                        const { Marker } = await google.maps.importLibrary('marker');
+
+                        if (this.provider !== 'google') return;
+
+                        const center = { lat: this.lat ?? -6.2088, lng: this.lng ?? 106.8456 };
+
+                        container.innerHTML = '';
+                        gm.map = new Map(container, {
+                            center,
+                            zoom: this.lat !== null ? 16 : 11,
+                            streetViewControl: false,
+                            clickableIcons: false,
+                        });
+                        gm.marker = new Marker({ position: center, map: gm.map, draggable: true });
+
+                        // Drag marker → update coords + reverse geocode
+                        gm.marker.addListener('dragend', (e) => {
+                            this.lat = e.latLng.lat();
+                            this.lng = e.latLng.lng();
+                            this.gpsAccuracy = null;
+                            this.reverseGeocode(this.lat, this.lng);
+                        });
+
+                        // Click map → move marker + update coords + reverse geocode
+                        gm.map.addListener('click', (e) => {
+                            this.lat = e.latLng.lat();
+                            this.lng = e.latLng.lng();
+                            this.gpsAccuracy = null;
+                            this.searchResults = [];
+                            this.noResults = false;
+                            gm.marker.setPosition(e.latLng);
+                            this.reverseGeocode(this.lat, this.lng);
+                        });
+                    } catch (_) {
+                        this.fallBackToOsm();
+                    }
+                },
+
+                fallBackToOsm() {
+                    if (this.provider !== 'google') return;
+
+                    this.provider = 'osm';
+                    this.googleFailed = true;
+                    gm.map = null;
+                    gm.marker = null;
+
+                    const container = document.getElementById(mapId);
+                    if (container) container.innerHTML = '';
+
+                    this.$nextTick(() => this.initLeafletMap());
+                },
+
+                // ── OpenStreetMap (Leaflet) ───────────────────────────────
+                initLeafletMap() {
                     const container = document.getElementById(mapId);
                     if (!container || !window.L) return;
 
@@ -309,6 +429,58 @@
                     this.noResults = false;
                     this.gpsAccuracy = null;
 
+                    try {
+                        let data;
+
+                        if (this.provider === 'google') {
+                            try {
+                                data = await this.googleSearch(q);
+                            } catch (_) {
+                                // Places API (New) not enabled or refused: search OpenStreetMap instead.
+                                data = await this.osmSearch(q);
+                            }
+                        } else {
+                            data = await this.osmSearch(q);
+                        }
+
+                        if (data.length > 0) {
+                            this.searchResults = data;
+                            // Auto-preview map at first result
+                            const first = data[0];
+                            this.previewAt(parseFloat(first.lat), parseFloat(first.lon), 14);
+                        } else {
+                            this.noResults = true;
+                        }
+                    } catch (_) {
+                        this.noResults = true;
+                    } finally {
+                        this.searching = false;
+                    }
+                },
+
+                // ── Search providers: both answer [{ lat, lon, display_name }] ──
+                async googleSearch(q) {
+                    const { Place } = await google.maps.importLibrary('places');
+                    const { places } = await Place.searchByText({
+                        textQuery: q,
+                        fields: ['displayName', 'formattedAddress', 'location'],
+                        language: 'id',
+                        region: 'id',
+                        maxResultCount: 7,
+                    });
+
+                    return (places || [])
+                        .filter((place) => place.location)
+                        .map((place) => ({
+                            lat: place.location.lat(),
+                            lon: place.location.lng(),
+                            display_name: place.displayName && place.formattedAddress && !place.formattedAddress.startsWith(place.displayName)
+                                ? place.displayName + ', ' + place.formattedAddress
+                                : (place.formattedAddress || place.displayName || ''),
+                        }));
+                },
+
+                async osmSearch(q) {
                     const nominatim = async (query, countryOnly = false) => {
                         const url = new URL('https://nominatim.openstreetmap.org/search');
                         url.searchParams.set('q', query);
@@ -323,35 +495,52 @@
                         return res.json();
                     };
 
-                    try {
-                        // Pass 1: Indonesia-scoped search
-                        let data = await nominatim(q, true);
+                    // Pass 1: Indonesia-scoped search
+                    let data = await nominatim(q, true);
 
-                        // Pass 2: global search (no country filter)
-                        if (data.length === 0) {
-                            data = await nominatim(q, false);
-                        }
+                    // Pass 2: global search (no country filter)
+                    if (data.length === 0) {
+                        data = await nominatim(q, false);
+                    }
 
-                        // Pass 3: strip street/number, keep district+city part
-                        if (data.length === 0) {
-                            const parts = q.split(',').map(s => s.trim()).filter(Boolean);
-                            if (parts.length > 2) {
-                                data = await nominatim(parts.slice(1).join(', '), true);
-                            }
+                    // Pass 3: strip street/number, keep district+city part
+                    if (data.length === 0) {
+                        const parts = q.split(',').map(s => s.trim()).filter(Boolean);
+                        if (parts.length > 2) {
+                            data = await nominatim(parts.slice(1).join(', '), true);
                         }
+                    }
 
-                        if (data.length > 0) {
-                            this.searchResults = data;
-                            // Auto-preview map at first result
-                            const first = data[0];
-                            this.map.setView(window.L.latLng(parseFloat(first.lat), parseFloat(first.lon)), 14);
-                        } else {
-                            this.noResults = true;
-                        }
-                    } catch (_) {
-                        this.noResults = true;
-                    } finally {
-                        this.searching = false;
+                    return data;
+                },
+
+                async googleReverse(lat, lng) {
+                    const { Geocoder } = await google.maps.importLibrary('geocoding');
+                    gm.geocoder = gm.geocoder || new Geocoder();
+                    const { results } = await gm.geocoder.geocode({ location: { lat, lng }, language: 'id' });
+
+                    return results?.[0]?.formatted_address ?? '';
+                },
+
+                // ── Map helpers for the active provider ───────────────────
+                moveTo(lat, lng, zoom) {
+                    if (this.provider === 'google' && gm.map) {
+                        gm.map.setCenter({ lat, lng });
+                        gm.map.setZoom(zoom);
+                        gm.marker.setPosition({ lat, lng });
+                    } else if (this.map) {
+                        const latlng = window.L.latLng(lat, lng);
+                        this.map.setView(latlng, zoom);
+                        this.marker.setLatLng(latlng);
+                    }
+                },
+
+                previewAt(lat, lng, zoom) {
+                    if (this.provider === 'google' && gm.map) {
+                        gm.map.setCenter({ lat, lng });
+                        gm.map.setZoom(zoom);
+                    } else if (this.map) {
+                        this.map.setView(window.L.latLng(lat, lng), zoom);
                     }
                 },
 
@@ -359,18 +548,29 @@
                 selectResult(result) {
                     this.lat = parseFloat(result.lat);
                     this.lng = parseFloat(result.lon);
-                    const latlng = window.L.latLng(this.lat, this.lng);
-                    this.map.setView(latlng, 17);
-                    this.marker.setLatLng(latlng);
+                    this.moveTo(this.lat, this.lng, 17);
                     this.searchResults = [];
                     this.noResults = false;
                     this.reverseGeocode(this.lat, this.lng);
                 },
 
-                // ── Reverse geocode via Nominatim ─────────────────────────
+                // ── Reverse geocode: Google Geocoder, otherwise Nominatim ─
                 async reverseGeocode(lat, lng) {
                     this.reverseLoading = true;
                     this.detectedAddress = '';
+
+                    if (this.provider === 'google') {
+                        try {
+                            this.detectedAddress = await this.googleReverse(lat, lng);
+                            if (this.detectedAddress) {
+                                this.reverseLoading = false;
+                                return;
+                            }
+                        } catch (_) {
+                            // Geocoding API not enabled or refused: ask Nominatim below.
+                        }
+                    }
+
                     try {
                         const url = new URL('https://nominatim.openstreetmap.org/reverse');
                         url.searchParams.set('lat', lat);
@@ -422,9 +622,7 @@
                                 ? Math.round(pos.coords.accuracy)
                                 : null;
 
-                            const latlng = window.L.latLng(this.lat, this.lng);
-                            this.map.setView(latlng, 18);
-                            this.marker.setLatLng(latlng);
+                            this.moveTo(this.lat, this.lng, 18);
                             this.gettingGps = false;
                             this.reverseGeocode(this.lat, this.lng);
                         },

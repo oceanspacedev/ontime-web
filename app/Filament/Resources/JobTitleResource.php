@@ -37,35 +37,67 @@ class JobTitleResource extends Resource
 
     protected static ?int $navigationSort = 4;
 
+    /**
+     * Reference data for the whole group: "ViewAny:JobTitle" with workers in the user's data access.
+     */
     public static function canViewAny(): bool
     {
         $user = auth()->user();
 
-        // Reference data for the whole group: Superadmin, and the Admins (HR) who manage workers.
-        return (bool) ($user?->hasRole('Superadmin') || ($user?->hasRole('Admin') && $user->canManageWorkers()));
+        return $user !== null && $user->can('ViewAny:JobTitle') && $user->canManageWorkers();
     }
 
     /**
-     * Shared by every client, so only the platform Superadmin changes it; Admins pick from it.
+     * Shared titles (no division) belong to every client, so only the platform owner adds or changes
+     * them. "Create:JobTitle", "Update:JobTitle" and "Delete:JobTitle" cover titles of divisions in the
+     * user's own Klien.
      */
     public static function canCreate(): bool
     {
-        return (bool) auth()->user()?->hasRole('Superadmin');
+        $user = auth()->user();
+
+        return $user !== null && ($user->isPlatformAdmin() || ($user->can('Create:JobTitle') && static::canViewAny()));
     }
 
     public static function canEdit(Model $record): bool
     {
-        return (bool) auth()->user()?->hasRole('Superadmin');
+        return static::canChangeTitle($record, 'Update');
     }
 
     public static function canDelete(Model $record): bool
     {
-        return (bool) auth()->user()?->hasRole('Superadmin');
+        return static::canChangeTitle($record, 'Delete');
     }
 
     public static function canDeleteAny(): bool
     {
-        return (bool) auth()->user()?->hasRole('Superadmin');
+        $user = auth()->user();
+
+        return $user !== null && ($user->isPlatformAdmin() || ($user->can('DeleteAny:JobTitle') && static::canViewAny()));
+    }
+
+    /**
+     * The platform owner changes every title; others need "<action>:JobTitle" and a title of a division
+     * in their own Klien.
+     */
+    public static function canChangeTitle(Model $record, string $action): bool
+    {
+        $user = auth()->user();
+
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->isPlatformAdmin()) {
+            return true;
+        }
+
+        $divisionId = $record->getAttribute('division_id');
+
+        return $divisionId !== null
+            && $user->can($action.':JobTitle')
+            && static::canViewAny()
+            && in_array((int) Division::query()->whereKey($divisionId)->value('company_id'), DataAccessService::tenantCompanyIds($user), true);
     }
 
     public static function form(Schema $schema): Schema
@@ -76,15 +108,12 @@ class JobTitleResource extends Resource
                     ->schema([
                         Select::make('division_id')
                             ->label('Divisi Perusahaan')
-                            ->options(function () {
-                                return Division::with('company')->get()->mapWithKeys(function ($division) {
-                                    $companyName = $division->company?->name ?? 'Perusahaan';
-
-                                    return [$division->id => "{$companyName} - {$division->name}"];
-                                });
-                            })
+                            ->options(fn (): array => static::tenantDivisionOptions())
+                            ->in(fn (): array => array_keys(static::tenantDivisionOptions()))
                             ->searchable()
                             ->preload()
+                            // Only the platform owner keeps a title shared (no division).
+                            ->required(fn (): bool => ! auth()->user()?->isPlatformAdmin())
                             ->nullable()
                             ->helperText('Pilih divisi jika posisi ini khusus untuk divisi tertentu, atau biarkan kosong jika posisi berlaku secara umum.'),
 
@@ -162,7 +191,9 @@ class JobTitleResource extends Resource
                 BulkActionGroup::make([
                     DeleteBulkAction::make(),
                 ]),
-            ]);
+            ])
+            // A shared title stays out of a bulk delete by anyone but the platform owner.
+            ->checkIfRecordIsSelectableUsing(fn (JobTitle $record): bool => static::canDelete($record));
     }
 
     public static function getPages(): array

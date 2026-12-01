@@ -38,6 +38,17 @@ trait GuardsWorkerRecords
     private static ?WeakMap $deletionBlockedReasons = null;
 
     /**
+     * The permission of $action on this resource (e.g. "Update:Employee"), and the worker's placement in
+     * the signed-in user's data access.
+     */
+    public static function canManageWorkerProfile(Model $worker, string $action = 'Update'): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null && static::userCan($action) && $user->canManageWorker($worker);
+    }
+
+    /**
      * Delete action that is disabled (with the reason as tooltip) for a worker with history, and refuses
      * on the server as well in case the history appeared after the page was loaded.
      */

@@ -65,7 +65,7 @@ class AppServiceProvider extends ServiceProvider
         }
 
         Gate::before(function ($user, string $ability) {
-            return $user->hasRole('Superadmin') ? true : null;
+            return $user instanceof User && $user->isPlatformAdmin() ? true : null;
         });
 
         // API tokens of deactivated accounts (for example after an approved resignation) or of accounts of

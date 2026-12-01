@@ -32,6 +32,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use UnitEnum;
 
@@ -54,6 +55,26 @@ class CompanyLocationResource extends Resource
     public static function canViewAny(): bool
     {
         return static::canManageCompanyData();
+    }
+
+    public static function canCreate(): bool
+    {
+        return static::canManageCompanyData('Create');
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return static::canManageCompanyData('Update');
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canManageCompanyData('Delete');
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return static::canManageCompanyData('DeleteAny');
     }
 
     public static function getEloquentQuery(): Builder

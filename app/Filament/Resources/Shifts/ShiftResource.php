@@ -31,6 +31,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rules\Unique;
 use Throwable;
@@ -63,18 +64,48 @@ class ShiftResource extends Resource
     private static ?WeakMap $hoursLockedReasons = null;
 
     /**
-     * Company admins manage every shift; a Koordinator manages the shifts of their brands.
+     * "ViewAny:Shift" with workers in the data access: whole companies manage every shift of those
+     * companies, data access "Divisi" the shifts of its brands.
      */
     public static function canViewAny(): bool
     {
-        return static::canManageCompanyData() || (static::isCoordinator() && static::canManageWorkerData());
+        return static::canManageWorkerData();
+    }
+
+    public static function canCreate(): bool
+    {
+        return static::canManageWorkerData('Create');
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return static::canManageWorkerData('Update');
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canManageWorkerData('Delete');
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return static::canManageWorkerData('DeleteAny');
+    }
+
+    /**
+     * Whether the user's data access reaches no whole company, so they manage the shifts of their
+     * brands (data access "Divisi") only.
+     */
+    public static function managesShiftsByBrand(): bool
+    {
+        return ! auth()->user()?->canManageCompanySettings();
     }
 
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery()->with(['company', 'division'])->withCount('employees');
 
-        if (! static::isCoordinator()) {
+        if (! static::managesShiftsByBrand()) {
             return static::scopeToManagedCompanies($query);
         }
 
@@ -102,7 +133,7 @@ class ShiftResource extends Resource
                     ->options(fn (Get $get): array => static::brandOptions($get('company_id')))
                     ->searchable()
                     ->placeholder('Semua brand')
-                    ->required(fn (): bool => static::isCoordinator())
+                    ->required(fn (): bool => static::managesShiftsByBrand())
                     ->columnSpanFull(),
 
                 TextInput::make('name')
@@ -355,13 +386,13 @@ class ShiftResource extends Resource
     }
 
     /**
-     * Companies whose shifts the user manages: company admins their companies, a Koordinator the companies of their brands.
+     * Companies whose shifts the user manages: whole companies in the data access, otherwise the companies of their brands.
      *
      * @return array<int, string>
      */
     public static function shiftCompanyOptions(bool $activeOnly = true): array
     {
-        return static::isCoordinator() ? static::placeableCompanyOptions($activeOnly) : static::managedCompanyOptions($activeOnly);
+        return static::managesShiftsByBrand() ? static::placeableCompanyOptions($activeOnly) : static::managedCompanyOptions($activeOnly);
     }
 
     /**
@@ -375,7 +406,7 @@ class ShiftResource extends Resource
             return [];
         }
 
-        $coordinatedBrandIds = static::isCoordinator() ? DataAccessService::coordinatedDivisionIds(auth()->user()) : null;
+        $coordinatedBrandIds = static::managesShiftsByBrand() ? DataAccessService::coordinatedDivisionIds(auth()->user()) : null;
 
         $divisions = Division::query()->where('company_id', $companyId)->get(['id', 'parent_id', 'name', 'is_active'])->keyBy('id');
 

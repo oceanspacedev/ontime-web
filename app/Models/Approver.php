@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\ApprovalFlowService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -38,11 +39,11 @@ class Approver extends Model
                 }
             }
 
-            // 3. Enforce approval role requirement on User
+            // 3. The user must hold the approval inbox; the platform Superadmin never staffs a client's approvals
             $user = User::find($approver->user_id);
-            if ($user && ! $user->hasAnyRole(['Approver', 'BOD'])) {
+            if ($user && ($user->isPlatformAdmin() || ! $user->can(ApprovalFlowService::INBOX_PERMISSION))) {
                 throw ValidationException::withMessages([
-                    'user_id' => 'User yang dipilih harus memiliki role sistem "Approver" atau "BOD".',
+                    'user_id' => 'User yang dipilih harus punya akses Approval Saya (misalnya role "Approver" atau "BOD").',
                 ]);
             }
 

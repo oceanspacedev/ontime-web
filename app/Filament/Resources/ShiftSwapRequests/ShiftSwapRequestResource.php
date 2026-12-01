@@ -39,11 +39,12 @@ class ShiftSwapRequestResource extends Resource
 
     protected static ?int $navigationSort = 6;
 
+    /**
+     * "ViewAny:ShiftSwapRequest" opens the list; which swaps it shows follows the data access.
+     */
     public static function canViewAny(): bool
     {
-        $user = auth()->user();
-
-        return $user !== null && ($user->hasAnyRole(ApprovalFlowService::INBOX_ROLES) || $user->canManageWorkers());
+        return (bool) auth()->user()?->can('ViewAny:ShiftSwapRequest');
     }
 
     public static function canCreate(): bool

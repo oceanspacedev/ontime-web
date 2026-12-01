@@ -7,7 +7,6 @@ use App\Filament\Resources\ResignationResource\Pages;
 use App\Models\Employee;
 use App\Models\Resignation;
 use App\Services\ApprovalFlowService;
-use App\Services\DataAccessService;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
@@ -47,46 +46,54 @@ class ResignationResource extends Resource
 
     protected static ?int $navigationSort = 5;
 
-    public static function shouldRegisterNavigation(): bool
-    {
-        return static::canViewAny() && ! DataAccessService::isCoordinator(auth()->user());
-    }
-
     /**
-     * Resignations belong to employees: Superadmin and Admin manage the ones inside their data access,
-     * employees file their own, and Approver / BOD review the ones inside their data access.
+     * "ViewAny:Resignation" opens the list; it shows the user's own resignations and those of the
+     * employees inside their data access (visibleTo).
      */
     public static function canViewAny(): bool
     {
-        $user = auth()->user();
-
-        if (! $user) {
-            return false;
-        }
-
-        return $user->hasAnyRole(['Superadmin', 'Approver', 'BOD']) || $user->canManageWorkers() || $user->employee !== null;
+        return static::userCan('ViewAny');
     }
 
+    /**
+     * "Create:Resignation", for the user's own employee profile or, filing on behalf, for an employee in reach.
+     */
     public static function canCreate(): bool
     {
         $user = auth()->user();
 
-        return (bool) ($user?->canManageWorkers() || $user?->employee);
+        return $user !== null && static::userCan('Create') && (static::canFileOnBehalf() || $user->employee !== null);
+    }
+
+    /**
+     * Filing for another employee needs "Update:Resignation" and employees in the user's data access.
+     */
+    public static function canFileOnBehalf(): bool
+    {
+        return static::canManageWorkerData('Update');
+    }
+
+    /**
+     * Whether the current user may file a resignation for this employee (see canFileOnBehalf()).
+     */
+    public static function canFileFor(?Employee $employee): bool
+    {
+        return $employee !== null && static::canFileOnBehalf() && (bool) auth()->user()?->canManageWorker($employee);
     }
 
     public static function canEdit(Model $record): bool
     {
-        return static::canManageWorkerRecord($record);
+        return static::canManageWorkerRecord($record, 'Update');
     }
 
     public static function canDelete(Model $record): bool
     {
-        return static::canManageWorkerRecord($record);
+        return static::canManageWorkerRecord($record, 'Delete');
     }
 
     public static function canDeleteAny(): bool
     {
-        return static::canManageWorkerData();
+        return static::canManageWorkerData('DeleteAny');
     }
 
     public static function getEloquentQuery(): Builder
@@ -112,11 +119,11 @@ class ResignationResource extends Resource
                                 ->relationship('employee', 'full_name', fn (Builder $query) => $query
                                     ->whereNotIn('status', ['inactive'])
                                     ->when(
-                                        auth()->user()?->canManageWorkers(),
+                                        static::canFileOnBehalf(),
                                         fn (Builder $managed) => static::scopeToManagedWorkers($managed),
                                         fn (Builder $ownOnly) => $ownOnly->whereKey(auth()->user()?->employee?->id),
                                     ))
-                                ->default(fn (): ?int => auth()->user()?->canManageWorkers() ? null : auth()->user()?->employee?->id)
+                                ->default(fn (): ?int => static::canFileOnBehalf() ? null : auth()->user()?->employee?->id)
                                 ->getOptionLabelFromRecordUsing(fn (Employee $record) => "{$record->nip} - {$record->full_name}")
                                 ->searchable()
                                 ->preload()

@@ -8,6 +8,7 @@ use App\Models\Company;
 use App\Models\Division;
 use App\Models\User;
 use App\Services\DataAccessService;
+use App\Support\RolePermissions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rules\Unique;
@@ -15,8 +16,9 @@ use Spatie\Permission\Models\Role;
 use WeakMap;
 
 /**
- * Shared rules for resources managed by Superadmin and Admin. The role says who manages, the user's
- * data access (DataAccessService) says which companies and workers:
+ * Shared access rules for resources. Permissions (the Roles page, "Action:Model" such as
+ * "Update:Employee") say what a user may do; the user's data access (DataAccessService) and Klien say
+ * for which companies and workers:
  *
  * - Company settings (companies, divisions, locations, shifts, approval flows): data access "Semua"
  *   or "Badan Usaha".
@@ -31,18 +33,38 @@ trait ScopesToManagedCompanies
      */
     private static ?WeakMap $accountRolesBeyondCache = null;
 
-    // ── Company settings ───────────────────────────────────────────────────
+    // ── Permissions ────────────────────────────────────────────────────────
 
     /**
-     * Superadmin, or an Admin whose data access covers whole companies.
+     * The permission of an action on this resource's model, e.g. "Update:Division".
      */
-    public static function canManageCompanyData(): bool
+    public static function permissionFor(string $action): string
     {
-        return (bool) auth()->user()?->canManageCompanySettings();
+        return $action.':'.class_basename(static::getModel());
     }
 
     /**
-     * Limit a query to the companies whose settings the current user manages.
+     * Whether the signed-in user holds the permission of an action on this resource's model.
+     */
+    public static function userCan(string $action): bool
+    {
+        return (bool) auth()->user()?->can(static::permissionFor($action));
+    }
+
+    // ── Company settings ───────────────────────────────────────────────────
+
+    /**
+     * The permission, and whole companies in the user's data access.
+     */
+    public static function canManageCompanyData(string $action = 'ViewAny'): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null && static::userCan($action) && $user->canManageCompanySettings();
+    }
+
+    /**
+     * Limit a query to the companies whose settings are in the user's data access.
      */
     public static function scopeToManagedCompanies(Builder $query, ?string $column = null): Builder
     {
@@ -64,25 +86,17 @@ trait ScopesToManagedCompanies
     // ── Workers ────────────────────────────────────────────────────────────
 
     /**
-     * Superadmin, or an Admin whose data access covers at least one company or division.
+     * The permission, and a data access that reaches at least one company or division.
      */
-    /**
-     * A Koordinator: sees only the menus for running outlets (freelancers, shifts, schedules, attendance, approvals).
-     */
-    public static function isCoordinator(): bool
+    public static function canManageWorkerData(string $action = 'ViewAny'): bool
     {
         $user = auth()->user();
 
-        return $user !== null && DataAccessService::isCoordinator($user);
-    }
-
-    public static function canManageWorkerData(): bool
-    {
-        return (bool) auth()->user()?->canManageWorkers();
+        return $user !== null && static::userCan($action) && $user->canManageWorkers();
     }
 
     /**
-     * Limit a workers table (employees, interns, freelancers) to the workers the current user manages.
+     * Limit a workers table (employees, interns, freelancers) to the workers in the user's data access.
      */
     public static function scopeToManagedWorkers(Builder $query): Builder
     {
@@ -168,13 +182,13 @@ trait ScopesToManagedCompanies
     }
 
     /**
-     * Whether the current user manages the worker this record belongs to.
+     * The permission of $action on this resource, and the worker this record belongs to in the user's data access.
      */
-    public static function canManageWorkerRecord(Model $record): bool
+    public static function canManageWorkerRecord(Model $record, string $action = 'Update'): bool
     {
         $user = auth()->user();
 
-        if (! $user) {
+        if (! $user || ! static::userCan($action)) {
             return false;
         }
 
@@ -202,22 +216,31 @@ trait ScopesToManagedCompanies
     }
 
     /**
-     * Roles $user may hand out; null means every role, custom ones included (Superadmin only). The PIC
-     * of a Klien also grants Admin, for the HR staff of their client; an Admin (HR) also grants
-     * Koordinator, for the store coordinators of their brands; nobody else grants a manager role.
+     * Roles $user may hand out: each role whose "Assign:<Role>" permission they hold; null means every role
+     * (the platform owner). Nobody else ever hands out Superadmin or PIC, which have no Assign permission.
      *
      * @return list<string>|null
      */
     protected static function grantableRoleNames(?User $user): ?array
     {
-        $baseRoles = [SystemRole::Bod->value, SystemRole::Approver->value, SystemRole::Employee->value, SystemRole::Intern->value, SystemRole::Freelancer->value];
+        if ($user?->isPlatformAdmin()) {
+            return null;
+        }
 
-        return match (true) {
-            (bool) $user?->hasRole(SystemRole::Superadmin->value) => null,
-            DataAccessService::isTenantOwner($user) => [SystemRole::Admin->value, SystemRole::Koordinator->value, ...$baseRoles],
-            (bool) $user?->hasRole(SystemRole::Admin->value) => [SystemRole::Koordinator->value, ...$baseRoles],
-            default => $baseRoles,
-        };
+        if ($user === null) {
+            return [];
+        }
+
+        // Read from the user's own permissions (roles and permissions are loaded once per user object), so
+        // an account list asking this per row does not query the roles table again.
+        return $user->getAllPermissions()
+            ->pluck('name')
+            ->filter(fn (string $name): bool => str_starts_with($name, RolePermissions::ASSIGN_PREFIX))
+            ->map(fn (string $name): string => substr($name, strlen(RolePermissions::ASSIGN_PREFIX)))
+            ->reject(fn (string $role): bool => in_array($role, [SystemRole::Superadmin->value, SystemRole::Pic->value], true))
+            ->unique()
+            ->values()
+            ->all();
     }
 
     /**
@@ -256,21 +279,21 @@ trait ScopesToManagedCompanies
     }
 
     /**
-     * Whether $user may manage login accounts without a worker profile: the PIC, or a manager whose own
-     * data access is "Semua". A division- or company-scoped Admin cannot tell whose an unlinked account is.
+     * Whether $user reaches login accounts without a worker profile: data access "Semua" only. A
+     * division- or company-scoped account cannot tell whose an unlinked account is.
      */
     protected static function canReachUnlinkedAccounts(User $user): bool
     {
-        return DataAccessService::isTenantOwner($user) || DataAccessService::canGrantAccess($user, DataScope::All);
+        return DataAccessService::canGrantAccess($user, DataScope::All);
     }
 
     /**
-     * Whether the current user may edit, delete or take over this login account. Nobody removes their
-     * own account here, and an Admin only touches accounts of their own Klien holding roles they may
-     * grant that belong to a worker inside their data access, or are unlinked when their own data
-     * access is "Semua".
+     * Whether the current user may do $action ("Update", "Delete") on this login account. Nobody acts on
+     * their own account here; others need the "<action>:User" permission, an account of their own Klien
+     * holding only roles they may grant, and the account's worker (or, unlinked, data access "Semua")
+     * inside their data access.
      */
-    public static function canManageAccount(?User $account): bool
+    public static function canManageAccount(?User $account, string $action = 'Update'): bool
     {
         $user = auth()->user();
 
@@ -278,25 +301,16 @@ trait ScopesToManagedCompanies
             return false;
         }
 
-        if ($user->hasRole(SystemRole::Superadmin->value)) {
+        if ($user->isPlatformAdmin()) {
             return true;
         }
 
-        if (! $user->hasAnyRole([SystemRole::Admin->value, SystemRole::Koordinator->value]) || $account->hasAnyRole(static::accountRolesBeyond($user))) {
+        if (! $user->can($action.':User') || $account->hasAnyRole(static::accountRolesBeyond($user))) {
             return false;
         }
 
         // Another client's account is never in reach, whatever its data access says.
-        if (! DataAccessService::sameTenant($user, $account)) {
-            return false;
-        }
-
-        // The PIC manages every account of their Klien, including the ones without a worker profile.
-        if (DataAccessService::isTenantOwner($user)) {
-            return true;
-        }
-
-        if (! $user->canManageWorkers()) {
+        if (! DataAccessService::sameTenant($user, $account) || ! $user->canManageWorkers()) {
             return false;
         }
 
@@ -318,8 +332,8 @@ trait ScopesToManagedCompanies
 
     /**
      * Limit a users query to the accounts the current user may manage (see canManageAccount()).
-     * Unlinked accounts are included for linking pickers (only for the PIC or a manager with data access
-     * "Semua") and left out of account lists.
+     * Accounts without a worker profile are included for an account with data access "Semua", unless
+     * $includeUnlinked is false.
      */
     public static function scopeToManageableAccounts(Builder $query, bool $includeUnlinked = true): Builder
     {
@@ -329,11 +343,11 @@ trait ScopesToManagedCompanies
             return $query->whereRaw('1 = 0');
         }
 
-        if ($user->hasRole(SystemRole::Superadmin->value)) {
+        if ($user->isPlatformAdmin()) {
             return $query;
         }
 
-        if (! $user->hasAnyRole([SystemRole::Admin->value, SystemRole::Koordinator->value])) {
+        if (! $user->can('ViewAny:User') || ! $user->canManageWorkers()) {
             return $query->whereRaw('1 = 0');
         }
 
@@ -343,17 +357,6 @@ trait ScopesToManagedCompanies
             fn (Builder $tenant) => $tenant->whereNull($tenant->qualifyColumn('tenant_id')),
             fn (Builder $tenant) => $tenant->where($tenant->qualifyColumn('tenant_id'), $user->tenant_id),
         );
-
-        // The PIC manages every account of their Klien, linked or not (a BOD or another Admin has no worker profile).
-        if (DataAccessService::isTenantOwner($user)) {
-            return $query
-                ->whereKeyNot($user->getKey())
-                ->whereDoesntHave('roles', fn (Builder $roles) => $roles->whereIn('name', static::accountRolesBeyond($user)));
-        }
-
-        if (! $user->canManageWorkers()) {
-            return $query->whereRaw('1 = 0');
-        }
 
         // Accounts with data access wider than the user's own (a BOD or Approver of another company) are out of reach.
         $outOfReach = User::query()

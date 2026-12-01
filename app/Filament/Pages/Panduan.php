@@ -41,6 +41,11 @@ class Panduan extends Page
 
     protected static ?string $slug = 'panduan';
 
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->can('View:Panduan');
+    }
+
     public function getSubheading(): ?string
     {
         return 'Pilih topik, tonton videonya, lalu klik langkah untuk melompat ke bagian itu.';
