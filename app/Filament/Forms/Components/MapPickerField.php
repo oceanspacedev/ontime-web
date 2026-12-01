@@ -44,4 +44,14 @@ class MapPickerField extends Field
     {
         return $this->lngField;
     }
+
+    /**
+     * Google Maps key for the map and address search; null keeps OpenStreetMap.
+     */
+    public function getGoogleMapsKey(): ?string
+    {
+        $key = config('services.google.maps_key');
+
+        return filled($key) ? (string) $key : null;
+    }
 }
