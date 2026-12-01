@@ -13,10 +13,21 @@ use Illuminate\Support\Facades\DB;
 
 class ResignationApiController extends Controller
 {
+    /**
+     * The user's own resignations and those in their data access, for anyone who files them
+     * ("Create:Resignation") or follows them ("ViewAny:Resignation").
+     */
     public function index(Request $request): JsonResponse
     {
+        $user = $request->user();
+
+        // Without either permission there is nothing to list (an intern or freelancer): an empty page, as before.
+        if (! $user->can('ViewAny:Resignation') && ! $user->can('Create:Resignation')) {
+            return response()->json(['data' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'total' => 0]]);
+        }
+
         $resignations = Resignation::with(Resignation::workerEagerLoads())
-            ->visibleTo($request->user())
+            ->visibleTo($user)
             ->latest()
             ->paginate(15);
 
@@ -36,6 +47,8 @@ class ResignationApiController extends Controller
         if (! $employee) {
             return response()->json(['message' => 'Profil Karyawan tidak ditemukan.'], 422);
         }
+
+        abort_unless($request->user()->can('Create:Resignation'), 403, 'Anda tidak memiliki akses untuk mengajukan pengunduran diri.');
 
         if (app(WorkerAccountService::class)->hasOpenResignation($employee)) {
             return response()->json(['message' => 'Anda sudah memiliki pengajuan pengunduran diri yang sedang diproses atau telah disetujui.'], 422);
@@ -94,6 +107,8 @@ class ResignationApiController extends Controller
             return response()->json(['message' => 'Profil Karyawan tidak ditemukan.'], 422);
         }
 
+        abort_unless($request->user()->can('Create:Resignation'), 403, 'Anda tidak memiliki akses untuk mengajukan pengunduran diri.');
+
         $resignation = Resignation::where('employee_id', $employee->id)->find($id);
 
         if (! $resignation) {
@@ -144,6 +159,8 @@ class ResignationApiController extends Controller
         if (! $employee) {
             return response()->json(['message' => 'Profil Karyawan tidak ditemukan.'], 422);
         }
+
+        abort_unless($request->user()->can('Create:Resignation'), 403, 'Anda tidak memiliki akses untuk mengajukan pengunduran diri.');
 
         $resignation = Resignation::where('employee_id', $employee->id)->find($id);
 

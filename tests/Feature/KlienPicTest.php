@@ -163,7 +163,7 @@ class KlienPicTest extends TestCase
         $this->assertSame($tenant->id, $pic->tenant_id);
         $this->assertTrue($pic->hasRole('Admin') && $pic->hasRole('PIC'));
         $this->assertSame(DataScope::All, $pic->dataScope());
-        $this->assertTrue(DataAccessService::isTenantOwner($pic));
+        $this->assertTrue($pic->isTenantOwner());
     }
 
     public function test_only_the_superadmin_sees_the_klien_menu(): void
@@ -282,7 +282,7 @@ class KlienPicTest extends TestCase
         $this->assertArrayHasKey($ownApprover->id, $options);
         $this->assertArrayNotHasKey($foreignApprover->id, $options);
         $this->assertArrayNotHasKey($this->superadmin->id, $options);
-        $this->assertNotContains('Superadmin', ApprovalFlowService::APPROVER_ROLES);
+        $this->assertNotContains('Superadmin', ApprovalFlowService::approverRoleNames());
 
         $ownApprover->update(['is_active' => false]);
         $this->assertFalse(ApprovalFlowService::hasHolderForRole('Approver', $this->companyA->id), 'An Approver of another client never staffs this client\'s stage.');

@@ -30,6 +30,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rules\Unique;
 use UnitEnum;
 
@@ -53,7 +54,27 @@ class InternResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return static::canManageWorkerData() && ! static::isCoordinator();
+        return static::canManageWorkerData();
+    }
+
+    public static function canCreate(): bool
+    {
+        return static::canManageWorkerData('Create');
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return static::canManageWorkerProfile($record, 'Update');
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canManageWorkerProfile($record, 'Delete');
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return static::canManageWorkerData('DeleteAny');
     }
 
     public static function getEloquentQuery(): Builder
@@ -315,7 +336,7 @@ class InternResource extends Resource
                     ->label('Hapus Akun')
                     ->icon('heroicon-o-user-minus')
                     ->color('danger')
-                    ->visible(fn (Intern $record): bool => (bool) $record->user_id && static::canManageAccount($record->user))
+                    ->visible(fn (Intern $record): bool => (bool) $record->user_id && static::canManageAccount($record->user, 'Delete'))
                     ->requiresConfirmation()
                     ->modalHeading(fn (Intern $record) => "Hapus Akun User {$record->full_name}")
                     ->modalDescription('Apakah Anda yakin ingin menghapus akun user ini? Pengguna ini tidak akan dapat login lagi ke sistem.')

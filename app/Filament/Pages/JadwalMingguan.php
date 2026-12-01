@@ -52,9 +52,14 @@ class JadwalMingguan extends Page
     /** Any date inside the week shown (YYYY-MM-DD). */
     public string $date = '';
 
+    /**
+     * "View:JadwalMingguan" with workers in the user's data access.
+     */
     public static function canAccess(): bool
     {
-        return (bool) auth()->user()?->canManageWorkers();
+        $user = auth()->user();
+
+        return $user !== null && $user->can('View:JadwalMingguan') && $user->canManageWorkers();
     }
 
     public function mount(): void
@@ -148,6 +153,8 @@ class JadwalMingguan extends Page
     public function editCellAction(): Action
     {
         return Action::make('editCell')
+            // Changing a day of the roster needs "Update:ShiftSchedule"; reach is checked by ShiftAssignmentService.
+            ->visible(fn (): bool => (bool) auth()->user()?->can('Update:ShiftSchedule'))
             ->modalHeading(fn (array $arguments): string => (($arguments['add'] ?? false) ? 'Tambah jadwal · ' : '').($arguments['name'] ?? 'Jadwal').' · '.Carbon::parse($arguments['date'] ?? today())->translatedFormat('l, d F Y'))
             ->disabled(fn (array $arguments): bool => $this->isLockedSchedule($arguments['schedule_id'] ?? null))
             ->tooltip(fn (array $arguments): ?string => $this->isLockedSchedule($arguments['schedule_id'] ?? null) ? ShiftSchedule::LOCKED_MESSAGE : null)

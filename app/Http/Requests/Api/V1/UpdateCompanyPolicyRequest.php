@@ -16,7 +16,7 @@ class UpdateCompanyPolicyRequest extends FormRequest
 
     public function authorize(): bool
     {
-        $this->company = ClientAdminGate::company($this->user(), $this->route('id'));
+        $this->company = ClientAdminGate::company($this->user(), $this->route('id'), 'Update:Company');
 
         return true;
     }

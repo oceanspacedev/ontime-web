@@ -38,6 +38,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rules\Unique;
 use UnitEnum;
 
@@ -61,7 +62,27 @@ class EmployeeResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return static::canManageWorkerData() && ! static::isCoordinator();
+        return static::canManageWorkerData();
+    }
+
+    public static function canCreate(): bool
+    {
+        return static::canManageWorkerData('Create');
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return static::canManageWorkerProfile($record, 'Update');
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canManageWorkerProfile($record, 'Delete');
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return static::canManageWorkerData('DeleteAny');
     }
 
     public static function getEloquentQuery(): Builder
@@ -69,9 +90,12 @@ class EmployeeResource extends Resource
         return static::scopeToManagedWorkers(parent::getEloquentQuery()->with(['company.policy', 'user.roles', 'user.employee', 'user.intern', 'user.freelancer']));
     }
 
+    /**
+     * "Create:Employee", and whole companies in the data access (the import places workers in them).
+     */
     public static function canImportFromTalenta(): bool
     {
-        return static::canManageCompanyData();
+        return static::canManageCompanyData('Create');
     }
 
     public static function form(Schema $schema): Schema
@@ -371,7 +395,7 @@ class EmployeeResource extends Resource
                     ->label('Hapus Akun')
                     ->icon('heroicon-o-user-minus')
                     ->color('danger')
-                    ->visible(fn (Employee $record): bool => (bool) $record->user_id && static::canManageAccount($record->user))
+                    ->visible(fn (Employee $record): bool => (bool) $record->user_id && static::canManageAccount($record->user, 'Delete'))
                     ->requiresConfirmation()
                     ->modalHeading(fn (Employee $record) => "Hapus Akun User {$record->full_name}")
                     ->modalDescription('Apakah Anda yakin ingin menghapus akun user ini? Pengguna ini tidak akan dapat login lagi ke sistem.')

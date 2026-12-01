@@ -2,138 +2,29 @@
 
 namespace Database\Seeders;
 
+use App\Enums\SystemRole;
+use App\Support\RolePermissions;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Artisan;
-use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 class RoleSeeder extends Seeder
 {
     public function run(): void
     {
-        // 1. Generate Filament Shield permissions
+        // 1. Generate Filament Shield permissions, plus the ones the code checks that Shield does not generate.
         Artisan::call('shield:generate', [
             '--all' => true,
             '--option' => 'permissions',
             '--panel' => 'admin',
             '--no-interaction' => true,
         ]);
+        RolePermissions::ensurePermissionsExist();
 
-        // 2. Ensure Roles Exist
-        $roles = [
-            'Superadmin',
-            'Admin',
-            'PIC',
-            'Koordinator',
-            'BOD',
-            'Approver',
-            'Employee',
-            'Intern',
-            'Freelancer',
-        ];
-
-        $roleModels = [];
-        foreach ($roles as $roleName) {
-            $roleModels[$roleName] = Role::firstOrCreate([
-                'name' => $roleName,
-                'guard_name' => 'web',
-            ]);
+        // 2. Every system role with exactly its default permissions (see RolePermissions::defaults()).
+        foreach (SystemRole::names() as $roleName) {
+            $role = Role::firstOrCreate(['name' => $roleName, 'guard_name' => 'web']);
+            RolePermissions::syncDefaults($role, keepExisting: false);
         }
-
-        // 3. Assign Permissions to Intern Role
-        $internPermissions = [
-            'View:AbsenHariIni',
-            'ViewAny:AttendanceCorrection',
-            'View:AttendanceCorrection',
-            'Create:AttendanceCorrection',
-            'ViewAny:LeaveRequest',
-            'View:LeaveRequest',
-            'Create:LeaveRequest',
-            'Update:LeaveRequest',
-            'ViewAny:OvertimeRequest',
-            'View:OvertimeRequest',
-            'Create:OvertimeRequest',
-            'Update:OvertimeRequest',
-            'View:LaporanAbsensi',
-            'View:UserProfileWidget',
-        ];
-        $roleModels['Intern']->syncPermissions(
-            Permission::whereIn('name', $internPermissions)->get()
-        );
-
-        // 4. Assign Permissions to Freelancer Role
-        $freelancerPermissions = [
-            'View:AbsenHariIni',
-            'ViewAny:AttendanceCorrection',
-            'View:AttendanceCorrection',
-            'Create:AttendanceCorrection',
-            'ViewAny:LeaveRequest',
-            'View:LeaveRequest',
-            'Create:LeaveRequest',
-            'Update:LeaveRequest',
-            'ViewAny:OvertimeRequest',
-            'View:OvertimeRequest',
-            'Create:OvertimeRequest',
-            'Update:OvertimeRequest',
-            'View:LaporanAbsensi',
-            'View:UserProfileWidget',
-        ];
-        $roleModels['Freelancer']->syncPermissions(
-            Permission::whereIn('name', $freelancerPermissions)->get()
-        );
-
-        // 5. Assign Permissions to Employee Role
-        $employeePermissions = [
-            'View:AbsenHariIni',
-            'ViewAny:AttendanceCorrection',
-            'View:AttendanceCorrection',
-            'Create:AttendanceCorrection',
-            'Update:AttendanceCorrection',
-            'ViewAny:LeaveRequest',
-            'View:LeaveRequest',
-            'Create:LeaveRequest',
-            'Update:LeaveRequest',
-            'ViewAny:OvertimeRequest',
-            'View:OvertimeRequest',
-            'Create:OvertimeRequest',
-            'Update:OvertimeRequest',
-            'ViewAny:Resignation',
-            'View:Resignation',
-            'Create:Resignation',
-            'View:KalenderCuti',
-            'View:LaporanAbsensi',
-            'View:UserProfileWidget',
-        ];
-        $roleModels['Employee']->syncPermissions(
-            Permission::whereIn('name', $employeePermissions)->get()
-        );
-
-        // 6. Assign Permissions to Approver & BOD Roles
-        $approverPermissions = [
-            'View:AbsenHariIni',
-            'View:ApprovalSaya',
-            'ViewAny:AttendanceCorrection',
-            'View:AttendanceCorrection',
-            'Update:AttendanceCorrection',
-            'ViewAny:LeaveRequest',
-            'View:LeaveRequest',
-            'Update:LeaveRequest',
-            'ViewAny:OvertimeRequest',
-            'View:OvertimeRequest',
-            'Update:OvertimeRequest',
-            'View:KalenderCuti',
-            'View:LaporanAbsensi',
-            'View:UserProfileWidget',
-            'View:ApproverPendingWidget',
-        ];
-        $roleModels['Approver']->syncPermissions(
-            Permission::whereIn('name', $approverPermissions)->get()
-        );
-        $roleModels['BOD']->syncPermissions(
-            Permission::whereIn('name', $approverPermissions)->get()
-        );
-
-        // 7. Superadmin gets all permissions
-        $roleModels['Superadmin']->syncPermissions(Permission::all());
     }
 }

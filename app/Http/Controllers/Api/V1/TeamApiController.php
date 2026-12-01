@@ -233,7 +233,7 @@ class TeamApiController extends Controller
      */
     public function copySchedules(Request $request, ScheduleCopyService $copies): JsonResponse
     {
-        $user = $this->manager($request);
+        $user = $this->manager($request, 'Update:ShiftSchedule');
         $data = $request->validate([
             'from' => ['required', 'date_format:Y-m-d'],
             'to' => ['required', 'date_format:Y-m-d'],
@@ -248,7 +248,7 @@ class TeamApiController extends Controller
 
     public function recap(Request $request, TeamRecapService $recaps): JsonResponse
     {
-        $user = $this->manager($request);
+        $user = $this->manager($request, 'ViewAny:Attendance');
         $month = $this->month($request);
 
         $report = $recaps->report($user, $month);
@@ -266,7 +266,7 @@ class TeamApiController extends Controller
      */
     public function recapLink(Request $request): JsonResponse
     {
-        $user = $this->manager($request);
+        $user = $this->manager($request, 'ViewAny:Attendance');
         $month = $this->month($request);
 
         return response()->json([
@@ -277,7 +277,7 @@ class TeamApiController extends Controller
 
     public function freelancers(Request $request): JsonResponse
     {
-        $user = $this->manager($request);
+        $user = $this->manager($request, 'ViewAny:Freelancer');
         $validated = $request->validate([
             'status' => ['nullable', 'string'],
             'search' => ['nullable', 'string', 'max:100'],
@@ -347,7 +347,7 @@ class TeamApiController extends Controller
 
     public function createFreelancerAccount(Request $request, int $id): JsonResponse
     {
-        $freelancer = $this->findWorker($this->manager($request), 'freelancer', $id);
+        $freelancer = $this->findWorker($this->manager($request, 'Update:Freelancer'), 'freelancer', $id);
 
         if ($freelancer->user_id) {
             return response()->json(['message' => 'Freelancer ini sudah punya akun.'], 409);
@@ -368,7 +368,7 @@ class TeamApiController extends Controller
 
     public function endFreelancer(Request $request, int $id): JsonResponse
     {
-        $freelancer = $this->findWorker($this->manager($request), 'freelancer', $id);
+        $freelancer = $this->findWorker($this->manager($request, 'Update:Freelancer'), 'freelancer', $id);
         $this->accounts->endContract($freelancer);
 
         return response()->json(['message' => 'Kontrak diakhiri.', 'data' => $this->freelancerData($freelancer->fresh(['division']))]);
@@ -376,7 +376,7 @@ class TeamApiController extends Controller
 
     public function reactivateFreelancer(Request $request, int $id): JsonResponse
     {
-        $freelancer = $this->findWorker($this->manager($request), 'freelancer', $id);
+        $freelancer = $this->findWorker($this->manager($request, 'Update:Freelancer'), 'freelancer', $id);
 
         try {
             // Refused when the number was given to someone else while the contract was closed.
@@ -395,10 +395,14 @@ class TeamApiController extends Controller
         return isset($validated['month']) ? TeamRecapService::parseMonth($validated['month']) : today()->startOfMonth();
     }
 
-    private function manager(Request $request): User
+    /**
+     * The signed-in user, when they hold $permission and their data access reaches workers. Which
+     * workers each call touches still follows the data access (and the placement checks below).
+     */
+    private function manager(Request $request, string $permission = 'ViewAny:ShiftSchedule'): User
     {
         $user = $request->user();
-        abort_unless($user?->canManageWorkers(), 403, 'Fitur tim hanya untuk koordinator.');
+        abort_unless($user?->can($permission) && $user->canManageWorkers(), 403, 'Fitur tim hanya untuk koordinator.');
 
         return $user;
     }

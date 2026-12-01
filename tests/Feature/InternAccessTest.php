@@ -16,6 +16,7 @@ use App\Models\LeaveRequest;
 use App\Models\User;
 use App\Services\ApprovalFlowService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class InternAccessTest extends TestCase
@@ -36,6 +37,8 @@ class InternAccessTest extends TestCase
         ]);
 
         $user = User::factory()->create();
+        // Pages follow the role's permissions now, so the intern account holds the Intern role like a real one.
+        $user->assignRole(Role::findOrCreate('Intern', 'web'));
 
         Intern::create([
             'user_id' => $user->id,
@@ -69,7 +72,7 @@ class InternAccessTest extends TestCase
         $this->assertTrue(OvertimeRequestResource::canCreate());
 
         // Still hidden for Interns
-        $this->assertFalse(ResignationResource::shouldRegisterNavigation());
+        $this->assertFalse(ResignationResource::canAccess());
         $this->assertFalse(ResignationResource::canViewAny());
 
         $this->assertFalse(KalenderCuti::canAccess());

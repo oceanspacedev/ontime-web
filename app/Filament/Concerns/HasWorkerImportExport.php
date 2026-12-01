@@ -12,7 +12,8 @@ use Filament\Actions\Imports\Importer;
 
 /**
  * One "Import / Export" button for worker lists: Filament import (CSV or Excel), Filament export
- * (CSV or Excel) and any extra import actions, such as Talenta for employees.
+ * (CSV or Excel) and any extra import actions, such as Talenta for employees. Importing needs
+ * "Create:<Model>", exporting "ViewAny:<Model>", both with workers in the user's data access.
  */
 trait HasWorkerImportExport
 {
@@ -27,14 +28,16 @@ trait HasWorkerImportExport
             SpreadsheetImportAction::make('importSpreadsheet')
                 ->label('Import CSV / Excel')
                 ->modalHeading('Import '.static::getResource()::getPluralModelLabel())
-                ->importer($importer),
+                ->importer($importer)
+                ->visible(fn (): bool => static::getResource()::canManageWorkerData('Create')),
 
             ExportAction::make('exportSpreadsheet')
                 ->label('Export CSV / Excel')
                 ->modalHeading('Export '.static::getResource()::getPluralModelLabel())
                 ->exporter($exporter)
                 ->formats([ExportFormat::Xlsx, ExportFormat::Csv])
-                ->modalDescription('Mengekspor data sesuai filter dan pencarian tabel saat ini. File siap diunduh dari notifikasi setelah selesai diproses.'),
+                ->modalDescription('Mengekspor data sesuai filter dan pencarian tabel saat ini. File siap diunduh dari notifikasi setelah selesai diproses.')
+                ->visible(fn (): bool => static::getResource()::canManageWorkerData('ViewAny')),
 
             ...$extraActions,
         ])

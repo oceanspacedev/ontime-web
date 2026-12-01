@@ -39,6 +39,7 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -63,6 +64,26 @@ class AttendanceResource extends Resource
     public static function canViewAny(): bool
     {
         return static::canManageWorkerData();
+    }
+
+    public static function canCreate(): bool
+    {
+        return static::canManageWorkerData('Create');
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return static::canManageWorkerRecord($record, 'Update');
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canManageWorkerRecord($record, 'Delete');
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return static::canManageWorkerData('DeleteAny');
     }
 
     public static function getEloquentQuery(): Builder

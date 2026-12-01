@@ -14,8 +14,8 @@ use Illuminate\Support\Facades\Gate;
 final class ObservabilityAccess
 {
     /**
-     * Horizon and the Log Viewer show queue jobs and logs of every company, so only Superadmin and an
-     * Admin with data access "Semua" may open them.
+     * Horizon and the Log Viewer show queue jobs and logs of every client, so only the platform owner
+     * (Superadmin), whose reach is unbounded, may open them.
      */
     public static function allowed(?Authenticatable $user): bool
     {

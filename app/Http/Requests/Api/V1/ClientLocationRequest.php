@@ -24,10 +24,10 @@ class ClientLocationRequest extends FormRequest
     public function authorize(): bool
     {
         if ($this->routeIs('api.v1.client.locations.update')) {
-            $this->location = ClientAdminGate::location($this->user(), $this->route('id'));
+            $this->location = ClientAdminGate::location($this->user(), $this->route('id'), 'Update:CompanyLocation');
             $this->company = $this->location->company;
         } else {
-            $this->company = ClientAdminGate::company($this->user(), $this->route('id'));
+            $this->company = ClientAdminGate::company($this->user(), $this->route('id'), 'Create:CompanyLocation');
         }
 
         return true;

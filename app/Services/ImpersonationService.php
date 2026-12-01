@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Enums\SystemRole;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -26,9 +25,9 @@ class ImpersonationService
         return $impersonator !== null
             && $target !== null
             && ! $this->isImpersonating()
-            && $impersonator->hasRole(SystemRole::Superadmin->value)
+            && $impersonator->isPlatformAdmin()
             && ! $target->is($impersonator)
-            && ! $target->hasRole(SystemRole::Superadmin->value)
+            && ! $target->isPlatformAdmin()
             && $target->canSignIn();
     }
 
@@ -59,7 +58,7 @@ class ImpersonationService
 
         session()->forget(self::SESSION_KEY);
 
-        if (! $impersonator?->hasRole(SystemRole::Superadmin->value)) {
+        if (! $impersonator?->isPlatformAdmin()) {
             Auth::logout();
             session()->invalidate();
             session()->regenerateToken();

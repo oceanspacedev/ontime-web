@@ -2,13 +2,13 @@
 
 namespace App\Services;
 
-use App\Enums\SystemRole;
 use App\Models\Employee;
 use App\Models\Freelancer;
 use App\Models\Intern;
 use App\Models\LeaveRequest;
 use App\Models\OvertimeRequest;
 use App\Models\User;
+use App\Support\RolePermissions;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -40,11 +40,6 @@ class OvertimeRequestService
      * Statuses that hold a worker's hours: a rejected request frees them again.
      */
     public const BLOCKING_STATUSES = ['pending', 'approved'];
-
-    /**
-     * Roles that may record the actual duration, always limited to workers inside their data access.
-     */
-    public const ACTUAL_DURATION_ROLES = ['Superadmin', 'Admin', 'Koordinator', 'Approver', 'BOD'];
 
     public const ON_LEAVE_MESSAGE = 'Tidak bisa lembur pada tanggal cuti/izin yang sudah disetujui.';
 
@@ -328,7 +323,7 @@ class OvertimeRequestService
 
     /**
      * Whether $user may record the actual duration of this overtime: approved overtime only, never the
-     * requester, and only a manager or approver whose data access covers the worker.
+     * requester, and only with "FillActualDuration:OvertimeRequest" and data access covering the worker.
      */
     public static function canFillActualDuration(OvertimeRequest $overtime, ?User $user): bool
     {
@@ -342,11 +337,11 @@ class OvertimeRequestService
             return false;
         }
 
-        if ($user->hasRole(SystemRole::Superadmin->value)) {
+        if ($user->isPlatformAdmin()) {
             return true;
         }
 
-        if (! $user->hasAnyRole(self::ACTUAL_DURATION_ROLES)) {
+        if (! $user->can(RolePermissions::FILL_ACTUAL_DURATION)) {
             return false;
         }
 

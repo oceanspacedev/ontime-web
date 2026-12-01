@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use App\Support\RolePermissions;
 use BezhanSalleh\FilamentShield\Resources\Roles\RoleResource;
 use Filament\Pages\Dashboard;
 use Filament\Widgets\AccountWidget;
@@ -23,14 +24,13 @@ return [
         'slug' => 'shield/roles',
         'show_model_path' => true,
         'cluster' => null,
-        // The panel itself authorizes by role. Permissions here still matter outside the panel:
-        // they are returned by /api/v1/auth/me for the mobile app, synced to Core, and the
-        // master data API checks "ViewAny:*" (routes/api.php).
+        // These permissions decide access everywhere: every menu and action of the panel, the mobile API
+        // (routes/api.php), and /api/v1/auth/me. Defaults per role live in App\Support\RolePermissions.
         'tabs' => [
             'pages' => true,
             'widgets' => true,
             'resources' => true,
-            'custom_permissions' => false,
+            'custom_permissions' => true,
         ],
     ],
 
@@ -129,8 +129,8 @@ return [
     'policies' => [
         'path' => app_path('Policies'),
         'merge' => true,
-        // Never generate resource policies: the panel authorizes by role, and generated
-        // policies would silently switch every resource to permission checks.
+        // Never generate resource policies: each resource checks its permissions itself together with
+        // the Klien and Akses Data rules, which generated policies would not know.
         'generate' => false,
         'methods' => [
             'viewAny', 'view', 'create', 'update', 'delete', 'deleteAny', 'restore',
@@ -239,7 +239,9 @@ return [
     |
     */
 
-    'custom_permissions' => [],
+    // Permissions that are not a resource action (approval shortcuts, Akses Data, which roles an account
+    // may hand out); defined with their defaults in App\Support\RolePermissions.
+    'custom_permissions' => RolePermissions::customPermissions(),
 
     /*
     |--------------------------------------------------------------------------

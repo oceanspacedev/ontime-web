@@ -12,6 +12,11 @@ class UserProfileWidget extends Widget
 
     protected int|string|array $columnSpan = 'full';
 
+    public static function canView(): bool
+    {
+        return (bool) auth()->user()?->can('View:UserProfileWidget');
+    }
+
     public function getUserInfo(): array
     {
         $user = auth()->user();

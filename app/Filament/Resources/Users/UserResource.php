@@ -3,7 +3,6 @@
 namespace App\Filament\Resources\Users;
 
 use App\Enums\DataScope;
-use App\Enums\SystemRole;
 use App\Filament\Concerns\ScopesToManagedCompanies;
 use App\Filament\Resources\Users\Pages\CreateUser;
 use App\Filament\Resources\Users\Pages\EditUser;
@@ -15,6 +14,7 @@ use App\Models\User;
 use App\Services\ClientAccountService;
 use App\Services\DataAccessService;
 use App\Services\ImpersonationService;
+use App\Support\RolePermissions;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
@@ -62,8 +62,9 @@ class UserResource extends Resource
                 'freelancer.division',
             ]);
 
-        // Admin: accounts of workers inside their data access, never Superadmin/Admin accounts or their own.
-        return static::scopeToManageableAccounts($query, includeUnlinked: false);
+        // Accounts of workers inside the data access (and, with data access "Semua", accounts without a
+        // worker profile), never accounts holding a role the user cannot grant, nor their own.
+        return static::scopeToManageableAccounts($query, includeUnlinked: true);
     }
 
     /**
@@ -99,7 +100,7 @@ class UserResource extends Resource
      */
     protected static function canGrantEverything(): bool
     {
-        return (bool) auth()->user()?->hasRole(SystemRole::Superadmin->value);
+        return (bool) auth()->user()?->isPlatformAdmin();
     }
 
     /**
@@ -110,7 +111,7 @@ class UserResource extends Resource
     {
         $user = auth()->user();
 
-        if ($user?->hasRole(SystemRole::Superadmin->value)) {
+        if ($user?->isPlatformAdmin()) {
             return filled($get('tenant_id')) ? (int) $get('tenant_id') : null;
         }
 
@@ -118,13 +119,14 @@ class UserResource extends Resource
     }
 
     /**
-     * Superadmin, or an Admin who manages workers, sets who an account sees, within their own access.
+     * "ManageAccess:User" with workers in the user's data access sets who an account sees, within the
+     * user's own access.
      */
     protected static function canSetDataAccess(): bool
     {
         $user = auth()->user();
 
-        return $user && ($user->hasRole(SystemRole::Superadmin->value) || ($user->hasRole(SystemRole::Admin->value) && $user->canManageWorkers()));
+        return $user !== null && $user->can(RolePermissions::MANAGE_ACCESS) && $user->canManageWorkers();
     }
 
     /**
@@ -218,22 +220,30 @@ class UserResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return DataAccessService::canManageAccounts(auth()->user());
+        return static::canManageWorkerData('ViewAny');
     }
 
+    public static function canCreate(): bool
+    {
+        return static::canManageWorkerData('Create');
+    }
+
+    /**
+     * The platform owner also edits their own account; everyone else edits accounts in reach (see canManageAccount()).
+     */
     public static function canEdit(Model $record): bool
     {
-        return (bool) auth()->user()?->hasRole(SystemRole::Superadmin->value) || static::canManageAccount($record);
+        return (bool) auth()->user()?->isPlatformAdmin() || static::canManageAccount($record, 'Update');
     }
 
     public static function canDelete(Model $record): bool
     {
-        return static::canManageAccount($record);
+        return static::canManageAccount($record, 'Delete');
     }
 
     public static function canDeleteAny(): bool
     {
-        return (bool) auth()->user()?->hasRole('Superadmin') || DataAccessService::isTenantOwner(auth()->user());
+        return static::userCan('DeleteAny');
     }
 
     public static function form(Schema $schema): Schema
@@ -294,7 +304,7 @@ class UserResource extends Resource
                                         $component->state($record->employee()->exists());
                                     }
                                 })
-                                ->visible(fn (callable $livewire) => ((bool) auth()->user()?->hasRole('Superadmin') || DataAccessService::isTenantOwner(auth()->user())) && static::canManageEmployeeProfile($livewire->record))
+                                ->visible(fn (callable $livewire) => (bool) auth()->user()?->can('DeleteAny:User') && static::canManageEmployeeProfile($livewire->record))
                                 ->columnSpanFull(),
                         ]),
                     ]),
@@ -320,7 +330,7 @@ class UserResource extends Resource
                                     $fail('Akses data tidak boleh lebih luas dari akses Anda sendiri.');
                                 }
                             })
-                            ->helperText(fn (Get $get, ?User $record): string => $record?->hasRole(SystemRole::Superadmin->value)
+                            ->helperText(fn (Get $get, ?User $record): string => $record?->isPlatformAdmin()
                                 ? 'Superadmin selalu punya akses Semua, apa pun pilihan di sini.'
                                 : (static::selectedScope($get) === DataScope::All ? 'Seluruh badan usaha milik kliennya.' : (string) static::selectedScope($get)?->getDescription())),
 

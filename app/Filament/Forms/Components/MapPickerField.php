@@ -2,6 +2,7 @@
 
 namespace App\Filament\Forms\Components;
 
+use App\Models\AppSetting;
 use Filament\Forms\Components\Field;
 
 class MapPickerField extends Field
@@ -46,12 +47,10 @@ class MapPickerField extends Field
     }
 
     /**
-     * Google Maps key for the map and address search; null keeps OpenStreetMap.
+     * Google Maps key for the map and address search (Pengaturan Sistem, else .env); null keeps OpenStreetMap.
      */
     public function getGoogleMapsKey(): ?string
     {
-        $key = config('services.google.maps_key');
-
-        return filled($key) ? (string) $key : null;
+        return AppSetting::googleMapsApiKey();
     }
 }

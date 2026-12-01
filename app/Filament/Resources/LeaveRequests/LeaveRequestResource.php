@@ -12,7 +12,6 @@ use App\Models\Intern;
 use App\Models\LeaveRequest;
 use App\Services\AnnualLeaveService;
 use App\Services\ApprovalFlowService;
-use App\Services\DataAccessService;
 use App\Services\FileNamingService;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -58,16 +57,11 @@ class LeaveRequestResource extends Resource
     protected static ?int $navigationSort = 2;
 
     /**
-     * Koordinators handle requests from Approval Saya, so the list stays out of their menu.
+     * "ViewAny" opens the list; which requests it shows follows the data access (visibleTo).
      */
-    public static function shouldRegisterNavigation(): bool
-    {
-        return ! DataAccessService::isCoordinator(auth()->user());
-    }
-
     public static function canViewAny(): bool
     {
-        return true;
+        return static::userCan('ViewAny');
     }
 
     /**
@@ -88,23 +82,23 @@ class LeaveRequestResource extends Resource
     {
         $user = auth()->user();
 
-        // Requests belong to a worker profile; a role alone (e.g. BOD without employee data) cannot submit.
-        return (bool) ($user?->employee || $user?->intern || $user?->freelancer);
+        // Requests belong to a worker profile; a permission alone (e.g. BOD without employee data) cannot submit.
+        return static::userCan('Create') && (bool) ($user?->employee || $user?->intern || $user?->freelancer);
     }
 
     public static function canEdit(Model $record): bool
     {
-        return static::canManageWorkerRecord($record);
+        return static::canManageWorkerRecord($record, 'Update');
     }
 
     public static function canDelete(Model $record): bool
     {
-        return static::canManageWorkerRecord($record);
+        return static::canManageWorkerRecord($record, 'Delete');
     }
 
     public static function canDeleteAny(): bool
     {
-        return static::canManageWorkerData();
+        return static::canManageWorkerData('DeleteAny');
     }
 
     public static function getEloquentQuery(): Builder

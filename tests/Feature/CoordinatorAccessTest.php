@@ -105,9 +105,11 @@ class CoordinatorAccessTest extends TestCase
         $this->assertFalse(InternResource::canViewAny());
         $this->assertFalse(UserResource::canViewAny());
         $this->assertFalse(CompanyResource::canViewAny());
-        $this->assertFalse(LeaveRequestResource::shouldRegisterNavigation());
-        $this->assertFalse(LaporanAbsensi::shouldRegisterNavigation());
-        $this->assertFalse(KalenderCuti::shouldRegisterNavigation());
+        // The menu follows the permissions: without them the pages are closed, not only hidden.
+        $this->assertFalse(LeaveRequestResource::canAccess());
+        $this->assertFalse(LaporanAbsensi::canAccess());
+        // Kalender Cuti is a coordinator default (the app always opened it for them).
+        $this->assertTrue(KalenderCuti::canAccess());
         $this->assertSame([], DataAccessService::manageableCompanyIds($this->coordinator), 'No company settings.');
     }
 
@@ -119,8 +121,10 @@ class CoordinatorAccessTest extends TestCase
         $this->actingAs($admin);
 
         $this->assertTrue(EmployeeResource::canViewAny());
-        $this->assertTrue(LeaveRequestResource::shouldRegisterNavigation());
-        $this->assertFalse(ShiftResource::canViewAny(), 'Division admins still have no shift settings.');
+        $this->assertTrue(LeaveRequestResource::canAccess());
+        // Shifts follow the data access: a division-scoped admin manages the shifts of their brands.
+        $this->assertTrue(ShiftResource::canViewAny());
+        $this->assertSame([$this->jchickenMorning->id], ShiftResource::getEloquentQuery()->pluck('shifts.id')->all());
     }
 
     public function test_coordinator_manages_only_the_shifts_of_their_brands(): void

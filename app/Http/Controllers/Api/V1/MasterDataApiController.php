@@ -16,6 +16,7 @@ use App\Models\Intern;
 use App\Models\JobLevel;
 use App\Models\JobTitle;
 use App\Models\User;
+use App\Services\ApprovalFlowService;
 use App\Services\DataAccessService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -256,8 +257,9 @@ class MasterDataApiController extends Controller
     }
 
     /**
-     * Approver and BOD accounts with their data access. company_id / division_id keep only the
-     * approvers whose data access covers that placement.
+     * Accounts holding the approval inbox (Approver and BOD; Admin and Koordinator by default too) with
+     * their data access. company_id / division_id keep only the approvers whose data access covers
+     * that placement.
      */
     public function approvers(Request $request): JsonResponse
     {
@@ -307,7 +309,10 @@ class MasterDataApiController extends Controller
     {
         return DataAccessService::scopeUsers(User::query(), $request->user())
             ->with(['roles', 'accessibleCompanies', 'accessibleDivisions.company'])
-            ->whereHas('roles', fn (Builder $roles) => $roles->whereIn('name', ['Approver', 'BOD']))
+            // A role holding the approval inbox (never the Superadmin role, which holds every permission) or the permission itself.
+            ->where(fn (Builder $approvers) => $approvers
+                ->whereHas('roles', fn (Builder $roles) => $roles->whereIn('name', ApprovalFlowService::approverRoleNames()))
+                ->orWhereHas('permissions', fn (Builder $permissions) => $permissions->where('name', ApprovalFlowService::INBOX_PERMISSION)))
             ->orderBy('name');
     }
 

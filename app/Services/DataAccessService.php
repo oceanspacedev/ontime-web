@@ -344,7 +344,7 @@ final class DataAccessService
 
         return match ($scope) {
             DataScope::Own => true,
-            DataScope::All => self::isManager($actor) && self::scopeOf($actor) === DataScope::All,
+            DataScope::All => self::scopeOf($actor) === DataScope::All,
             DataScope::Companies => collect($companyIds)->every(fn ($id): bool => in_array((int) $id, $filter['companies'], true)),
             DataScope::Divisions => collect($divisions ?? Division::query()->whereIn('id', $divisionIds)->get(['id', 'company_id']))->every(
                 fn (Division $division): bool => in_array((int) $division->id, $filter['divisions'], true) || in_array((int) $division->company_id, $filter['companies'], true),
@@ -482,8 +482,8 @@ final class DataAccessService
             return $query;
         }
 
-        // A manager with "Semua" also sees the accounts of their Klien that have no worker profile (a BOD, another Admin).
-        $seesWholeTenant = self::isManager($user) && self::scopeOf($user) === DataScope::All;
+        // Data access "Semua" also reaches the accounts of the Klien that have no worker profile (a BOD, another Admin).
+        $seesWholeTenant = self::scopeOf($user) === DataScope::All;
 
         return $query->where(fn (Builder $visible) => $visible
             ->whereKey($user->getKey())
@@ -503,72 +503,49 @@ final class DataAccessService
         return array_values(array_filter([$user->employee, $user->intern, $user->freelancer]));
     }
 
-    // ── Management (role + scope) ──────────────────────────────────────────
-
-    public static function isManager(User $user): bool
-    {
-        return $user->hasAnyRole(SystemRole::managerNames());
-    }
+    // ── Reach for managing (data only) ─────────────────────────────────────
+    //
+    // What a user may do comes from their permissions ($user->can('Update:Employee'), see
+    // App\Support\RolePermissions); the functions below only answer for which workers and companies.
 
     /**
-     * A Koordinator who is not also an Admin: manages the workers, shifts and schedules of their
-     * brands but no company settings.
-     */
-    public static function isCoordinator(?User $user): bool
-    {
-        return $user !== null && $user->hasRole(SystemRole::Koordinator->value) && ! $user->hasAnyRole([SystemRole::Superadmin->value, SystemRole::Admin->value]);
-    }
-
-    /**
-     * Brand divisions (with their sub-divisions) a coordinator works with. Null when the user is not
-     * limited to brands: not a coordinator, or a coordinator whose data access is whole companies.
+     * Divisions (with their sub-divisions) of an account whose data access is "Divisi": the brands a
+     * coordinator lends staff between. Null for whole companies, "Semua" or the platform.
      *
      * @return list<int>|null
      */
     public static function coordinatedDivisionIds(User $user): ?array
     {
-        if (! self::isCoordinator($user)) {
-            return null;
-        }
-
         $filter = self::workerFilter($user);
 
         return $filter === null || $filter['divisions'] === [] ? null : $filter['divisions'];
     }
 
     /**
-     * The Superadmin only. Used for system-wide tools such as Horizon and the Log Viewer, which show
-     * data of every client.
+     * The platform owner's unbounded reach. Used for system-wide tools such as Horizon and the Log
+     * Viewer, which show data of every client.
      */
     public static function hasGlobalAccess(User $user): bool
     {
-        return self::isManager($user) && self::workerFilter($user) === null;
+        return self::workerFilter($user) === null;
     }
 
     /**
-     * Superadmin, or an Admin whose data access covers at least one company or division.
+     * Whether the data access reaches at least one company or division (always for the platform).
      */
     public static function canManageWorkers(User $user): bool
     {
-        if (! self::isManager($user)) {
-            return false;
-        }
-
         $filter = self::workerFilter($user);
 
         return $filter === null || $filter['companies'] !== [] || $filter['divisions'] !== [];
     }
 
     /**
-     * Managers manage workers by placement only: being the worker yourself grants nothing extra.
-     * Records without a worker can only be managed with data access "Semua".
+     * Workers are managed by placement only: being the worker yourself grants nothing extra. Records
+     * without a worker are only in reach of the platform.
      */
     public static function canManageWorker(User $user, ?Model $worker): bool
     {
-        if (! self::isManager($user)) {
-            return false;
-        }
-
         return $worker === null
             ? self::workerFilter($user) === null
             : self::canAccessPlacement($user, $worker->getAttribute('company_id'), $worker->getAttribute('division_id'));
@@ -576,60 +553,40 @@ final class DataAccessService
 
     public static function canManagePlacement(User $user, int|string|null $companyId, int|string|null $divisionId): bool
     {
-        return self::isManager($user) && self::canAccessPlacement($user, $companyId, $divisionId);
+        return self::canAccessPlacement($user, $companyId, $divisionId);
     }
 
     /**
-     * Companies whose settings (locations, policy, divisions, shifts, approval flows) the user manages.
-     * Null means every company. Division-level admins manage workers, not company settings.
+     * Companies whose settings (locations, policy, divisions, shifts, approval flows) are in reach:
+     * "Semua" is every company of the Klien, "Badan Usaha" the picked ones, null every company (the
+     * platform). "Divisi" and "Pribadi" reach no company settings.
      *
      * @return list<int>|null
      */
     public static function manageableCompanyIds(User $user): ?array
     {
-        if (! self::isManager($user) || self::isCoordinator($user)) {
-            return [];
+        if (self::workerFilter($user) === null) {
+            return null;
         }
 
         return match (self::scopeOf($user)) {
-            DataScope::All => self::workerFilter($user)['companies'] ?? null,
+            DataScope::All => self::workerFilter($user)['companies'],
             DataScope::Companies => self::selectedCompanyIds($user),
             default => [],
         };
     }
 
-    /**
-     * Company settings menus: a manager with whole companies in their data access, or the PIC of a
-     * Klien, who needs them to add the first Badan Usaha.
-     */
     public static function canManageCompanySettings(User $user): bool
     {
-        return self::manageableCompanyIds($user) !== [] || self::isTenantOwner($user);
+        return self::manageableCompanyIds($user) !== [];
     }
 
     /**
-     * The PIC of a Klien (never the Superadmin, never a Koordinator-only account).
-     */
-    public static function isTenantOwner(?User $user): bool
-    {
-        return $user !== null && $user->isTenantOwner() && self::isManager($user) && ! self::isCoordinator($user);
-    }
-
-    /**
-     * Whether $user may add a Badan Usaha: the Superadmin, or the PIC of a Klien (to their own Klien).
+     * Whether $user may add a Badan Usaha: the permission, and a Klien to add it to (the platform picks one).
      */
     public static function canCreateCompany(User $user): bool
     {
-        return $user->hasRole(SystemRole::Superadmin->value) || (self::isTenantOwner($user) && $user->tenant_id !== null);
-    }
-
-    /**
-     * Akun & akses: a manager (Superadmin, Admin, PIC) who manages workers. A Koordinator-only account
-     * runs outlets and never manages login accounts.
-     */
-    public static function canManageAccounts(?User $user): bool
-    {
-        return $user !== null && self::canManageWorkers($user) && ! self::isCoordinator($user);
+        return $user->can('Create:Company') && ($user->isPlatformAdmin() || $user->tenant_id !== null);
     }
 
     public static function canManageCompany(User $user, int|string|null $companyId): bool

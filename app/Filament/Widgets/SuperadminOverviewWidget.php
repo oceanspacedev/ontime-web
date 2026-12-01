@@ -23,7 +23,8 @@ class SuperadminOverviewWidget extends BaseWidget
 
     public static function canView(): bool
     {
-        return (bool) auth()->user()?->hasRole('Superadmin');
+        // Figures of every client: the platform owner's own view, not a permission.
+        return (bool) auth()->user()?->isPlatformAdmin();
     }
 
     protected function getStats(): array
