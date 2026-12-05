@@ -467,6 +467,8 @@ class ReportsReconcileTest extends TestCase
         $this->travelTo(Carbon::parse('2026-11-21 12:00'));
         $dedi = Employee::where('full_name', 'Dedi')->sole();
         $account = User::factory()->create();
+        // Like every worker account, Dedi's has a role: Filament checks the widget's canView() on its first render.
+        $account->assignRole(Role::findOrCreate('Employee', 'web'));
         $dedi->update(['user_id' => $account->id]);
 
         Sanctum::actingAs($this->viewers['admin']);
