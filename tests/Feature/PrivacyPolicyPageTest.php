@@ -39,4 +39,14 @@ class PrivacyPolicyPageTest extends TestCase
             ->get(route('privacy-policy'))
             ->assertOk();
     }
+
+    /**
+     * The page is reached from the store listings, not from the panel login.
+     */
+    public function test_panel_login_page_does_not_link_to_it(): void
+    {
+        $this->get('/admin/login')
+            ->assertOk()
+            ->assertDontSee(route('privacy-policy', absolute: false));
+    }
 }
