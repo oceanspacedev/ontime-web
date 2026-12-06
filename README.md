@@ -142,6 +142,7 @@ Pemasangannya sama dengan dnd-web, gais-web, dan helpdesk-web.
 |---|---|
 | `php artisan employees:import-talenta <file.json>` | Import atau sinkronkan karyawan dari export Talenta. Tambahkan `--dry-run` untuk pratinjau dan `--deactivate-missing` untuk menonaktifkan karyawan yang tidak ada di file. |
 | `php artisan approvals:generate-missing-steps` | Membuat tahap persetujuan untuk pengajuan pending yang tersimpan tanpa tahap. |
+| `php artisan permissions:sync-super-role` | Membuat permission yang dikenal aplikasi dan memastikan role Superadmin memegang semua permission. Aman dijalankan berulang; role lain tidak disentuh dan tidak ada permission yang dilepas. Jalankan setiap deploy setelah `php artisan migrate` (migrasi `2026_12_06_140000` juga menjalankannya sekali). |
 | `php artisan core:sync-permissions` | Mengirim permission Shield ke Core API. Permission yang hanya dikelola di sini tidak dikirim dan tidak bisa diberikan atau dicabut Core saat login SSO: Horizon dan Log Viewer, `Impersonate:User`, `*:Role`, `Assign:*`, `ManageAccess:User`, dan `*:Tenant`. |
 
 ## Test

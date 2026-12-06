@@ -148,6 +148,14 @@ class User extends Authenticatable implements FilamentUser
     }
 
     /**
+     * Name of the role that holds every permission (SystemRole::Superadmin, through the Shield config).
+     */
+    public static function superAdminRoleName(): string
+    {
+        return (string) config('filament-shield.super_admin.name');
+    }
+
+    /**
      * The platform owner: outside every Klien, sees and manages everything.
      */
     public function isPlatformAdmin(): bool

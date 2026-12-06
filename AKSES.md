@@ -44,6 +44,7 @@ Fungsi di atas adalah permission **bawaan** tiap role. Semuanya bisa diubah di h
 
 Yang tetap tidak lewat permission:
 
+- **Role Superadmin memegang semua permission.** Itu dijaga perintah `php artisan permissions:sync-super-role` (langkah deploy setelah `migrate`): permission baru dibuat dan dipasang ke Superadmin, dan centang yang dilepas dari Superadmin di halaman Roles kembali. Role lain tidak disentuh.
 - **Superadmin** adalah pemilik platform: lolos semua permission, satu-satunya yang melihat lintas klien (menu Klien, ringkasan platform, Horizon, Log Viewer, Roles; Horizon dan Log Viewer tetap butuh permission-nya, yang dipegang role Superadmin secara bawaan), dan satu-satunya yang mengubah Tingkat Jabatan dan Posisi bersama.
 - **Tahap persetujuan** yang memakai role di Alur Persetujuan tetap dicocokkan dengan role akun.
 - **Akun pekerja baru** otomatis mendapat role Employee, Intern, atau Freelancer sesuai jenisnya.

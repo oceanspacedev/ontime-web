@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use App\Enums\SystemRole;
 use App\Support\RolePermissions;
 use BezhanSalleh\FilamentShield\Resources\Roles\RoleResource;
 use Filament\Pages\Dashboard;
@@ -73,8 +74,9 @@ return [
 
     'super_admin' => [
         'enabled' => true,
-        // The application role; Gate::before in AppServiceProvider grants it everything.
-        'name' => 'Superadmin',
+        // The application role; Gate::before in AppServiceProvider grants it everything. Read it through
+        // User::superAdminRoleName().
+        'name' => SystemRole::Superadmin->value,
         'define_via_gate' => false,
         'intercept_gate' => 'before',
     ],

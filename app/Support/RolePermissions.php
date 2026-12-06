@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Enums\SystemRole;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -186,8 +187,11 @@ final class RolePermissions
     }
 
     /**
-     * Every permission name the code checks, so the Roles page shows them even where shield:generate
-     * never ran (production only runs migrations).
+     * Every permission name that must exist as a row even where shield:generate never ran (production
+     * only runs migrations): the CRUD names of MODELS, pages and widgets, the custom permissions and every
+     * role default. ensurePermissionsExist() creates them, so they can be granted and held by the
+     * Superadmin role. The Roles page does not read this list: it offers Shield's own catalog, which
+     * ShieldPermissionCatalogTest keeps in step with it.
      *
      * @return list<string>
      */
@@ -203,8 +207,10 @@ final class RolePermissions
 
     /**
      * Create the permission names that do not exist yet, in one insert.
+     *
+     * @return int how many were created
      */
-    public static function ensurePermissionsExist(string $guard = 'web'): void
+    public static function ensurePermissionsExist(string $guard = 'web'): int
     {
         $table = config('permission.table_names.permissions');
         $existing = DB::table($table)->where('guard_name', $guard)->pluck('name')->all();
@@ -218,6 +224,8 @@ final class RolePermissions
 
             app(PermissionRegistrar::class)->forgetCachedPermissions();
         }
+
+        return count($missing);
     }
 
     /**
@@ -226,7 +234,7 @@ final class RolePermissions
      */
     public static function syncDefaults(Role $role, bool $keepExisting = true): void
     {
-        if ($role->name === SystemRole::Superadmin->value) {
+        if ($role->name === User::superAdminRoleName()) {
             self::ensurePermissionsExist($role->guard_name);
             $ids = Permission::query()->where('guard_name', $role->guard_name)->pluck('id')->all();
         } else {

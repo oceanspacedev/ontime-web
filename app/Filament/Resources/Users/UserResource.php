@@ -563,7 +563,7 @@ class UserResource extends Resource
                 BadgeColumn::make('roles.name')
                     ->label('Role Akses')
                     ->colors([
-                        'danger' => 'Superadmin',
+                        'danger' => User::superAdminRoleName(),
                         'warning' => 'Approver',
                         'info' => 'Employee',
                     ]),

@@ -51,9 +51,9 @@ class ScheduleSchemaAndBackfillTest extends TestCase
      * while a check-out waits for approval; WPFX: the state a row had before a leave turned it into one; the
      * colleague's schedule row a cover replaces; the change-log entries of cover rows approved before the
      * change log existed; the default permissions of every role; the platform settings table; the restored
-     * role defaults; the "Impersonate:User" permission).
+     * role defaults; the "Impersonate:User" permission; the Superadmin role holding every permission).
      */
-    private const LATER_MIGRATION_COUNT = 8;
+    private const LATER_MIGRATION_COUNT = 9;
 
     private Company $company;
 
