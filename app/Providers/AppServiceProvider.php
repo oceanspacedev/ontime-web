@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Enums\SystemRole;
+use App\Filament\Resources\ApprovalFlows\ApprovalFlowResource;
 use App\Models\User;
 use App\Services\Core\CoreSsoProvider;
 use App\Services\Face\BasicFaceVerifier;
@@ -12,6 +13,7 @@ use App\Services\SessionResolver;
 use App\Support\IdleApiTokens;
 use App\Support\ObservabilityAccess;
 use App\Support\StorageUrl;
+use BezhanSalleh\FilamentShield\Facades\FilamentShield;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Illuminate\Auth\Events\Validated;
@@ -94,6 +96,7 @@ class AppServiceProvider extends ServiceProvider
         }
 
         $this->protectSystemRoles();
+        $this->nameApprovalFlowPermissions();
         $this->explainBlockedDeletions();
         $this->limitOtpLogin();
         $this->limitPasswordLogin();
@@ -159,6 +162,20 @@ class AppServiceProvider extends ServiceProvider
                 ]);
             }
         });
+    }
+
+    /**
+     * Alur Persetujuan lists companies, so Shield would name its permissions "Action:Company" on the
+     * Roles page. The resource checks "Action:ApprovalFlow"; offer those names there instead.
+     */
+    private function nameApprovalFlowPermissions(): void
+    {
+        // $affix is null when Shield asks about a custom permission; null keeps Shield's own name.
+        FilamentShield::buildPermissionKeyUsing(
+            fn (string $entity, ?string $affix, string $case, string $separator): ?string => $entity === ApprovalFlowResource::class
+                ? FilamentShield::defaultPermissionKeyBuilder($affix, $separator, 'ApprovalFlow', $case)
+                : null,
+        );
     }
 
     /**

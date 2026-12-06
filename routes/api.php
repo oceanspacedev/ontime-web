@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\V1\ShieldApiController;
 use App\Http\Controllers\Api\V1\ShiftSwapRequestApiController;
 use App\Http\Controllers\Api\V1\TeamApiController;
 use Illuminate\Support\Facades\Route;
+use Spatie\Permission\Models\Role;
 
 Route::post('/webhooks/employees', [EmployeeWebhookController::class, 'handle']);
 
@@ -37,9 +38,9 @@ Route::prefix('v1')->group(function () {
         Route::post('/devices', [DeviceApiController::class, 'store']);
         Route::delete('/devices', [DeviceApiController::class, 'destroy']);
 
-        // Shield Permissions & Roles Inspection
-        Route::get('/shield/roles', [ShieldApiController::class, 'indexRoles'])->middleware('can:ViewAny:Role');
-        Route::get('/shield/permissions', [ShieldApiController::class, 'indexPermissions'])->middleware('can:ViewAny:Role');
+        // Shield Permissions & Roles Inspection: RolePolicy, so the platform owner only, like the Roles page.
+        Route::get('/shield/roles', [ShieldApiController::class, 'indexRoles'])->can('viewAny', Role::class);
+        Route::get('/shield/permissions', [ShieldApiController::class, 'indexPermissions'])->can('viewAny', Role::class);
 
         // Attendance Presensi: the panel's Absen Hari Ini ("View:AbsenHariIni"). The list follows the data
         // access: the user's own records plus the workers and outlets in reach.

@@ -113,6 +113,8 @@ return [
         'separator' => ':',
         'case' => 'pascal',
         'generate' => true,
+        // Keep custom keys as written: formatting turns "Assign:BOD" into "Assign:Bod", which the code never checks.
+        'format_custom_permission_keys' => false,
     ],
 
     /*

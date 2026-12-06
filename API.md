@@ -109,7 +109,7 @@ Superadmin selalu `all`. Setiap pengguna selalu bisa melihat data miliknya sendi
 | `/master/approvers` | Akun Approver/BOD yang lolos aturan `/master/users`, lalu disaring `company_id`/`division_id` |
 | `/master/job-titles`, `job-levels`, `holidays` | Tidak difilter |
 
-Middleware izin: route `/master/*` dan `/shield/*` memakai `can:ViewAny:<Model>` (izin Spatie/Shield). Endpoint lain hanya butuh token; izin seperti `Create:LeaveRequest` tidak diperiksa oleh API, jadi aplikasi mobile perlu memakai daftar `permissions` dari `/auth/me` untuk menampilkan menu.
+Middleware izin: route `/master/*` memakai `can:ViewAny:<Model>` (izin Spatie/Shield); `/shield/*` hanya untuk Superadmin. Endpoint lain hanya butuh token; izin seperti `Create:LeaveRequest` tidak diperiksa oleh API, jadi aplikasi mobile perlu memakai daftar `permissions` dari `/auth/me` untuk menampilkan menu.
 
 ### 2.4 Hak memproses persetujuan
 
@@ -661,8 +661,8 @@ Semua `GET`, read-only, dengan pola `GET /master/<resource>` (daftar) dan `GET /
 
 | Method | Path | Akses | Keterangan |
 | :--- | :--- | :--- | :--- |
-| GET | `/shield/roles` | `can:ViewAny:Role` | `{"roles": [{"id", "name", "guard_name", "permissions": ["..."]}]}` |
-| GET | `/shield/permissions` | `can:ViewAny:Role` | `{"permissions": [{"id", "name", "guard_name"}]}` |
+| GET | `/shield/roles` | Superadmin (`RolePolicy::viewAny`) | `{"roles": [{"id", "name", "guard_name", "permissions": ["..."]}]}` |
+| GET | `/shield/permissions` | Superadmin (`RolePolicy::viewAny`) | `{"permissions": [{"id", "name", "guard_name"}]}` |
 
 ### 3.11 Webhook karyawan (di luar v1)
 
