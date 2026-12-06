@@ -143,7 +143,9 @@ Pemasangannya sama dengan dnd-web, gais-web, dan helpdesk-web.
 | `php artisan employees:import-talenta <file.json>` | Import atau sinkronkan karyawan dari export Talenta. Tambahkan `--dry-run` untuk pratinjau dan `--deactivate-missing` untuk menonaktifkan karyawan yang tidak ada di file. |
 | `php artisan approvals:generate-missing-steps` | Membuat tahap persetujuan untuk pengajuan pending yang tersimpan tanpa tahap. |
 | `php artisan permissions:sync-super-role` | Membuat permission yang dikenal aplikasi dan memastikan role Superadmin memegang semua permission. Aman dijalankan berulang; role lain tidak disentuh dan tidak ada permission yang dilepas. Jalankan setiap deploy setelah `php artisan migrate` (migrasi `2026_12_06_140000` juga menjalankannya sekali). |
-| `php artisan core:sync-permissions` | Mengirim permission Shield ke Core API. Permission yang hanya dikelola di sini tidak dikirim dan tidak bisa diberikan atau dicabut Core saat login SSO: Horizon dan Log Viewer, `Impersonate:User`, `*:Role`, `Assign:*`, `ManageAccess:User`, dan `*:Tenant`. |
+| `php artisan permissions:prune-stale` | Menampilkan permission usang: baris yang tidak ditawarkan halaman Roles dan tidak dikenal kode (mis. `Restore:*`, `*:Tenant`, `Update:Approver`, `Assign:Bod`), beserta jumlah role dan user pemegangnya. Tidak menghapus apa pun kecuali dijalankan dengan `--force` setelah daftarnya dibaca; tidak pernah dijalankan otomatis. |
+| `php artisan foundation:audit` | Cek data sebelum rilis, hanya membaca: `APP_ENV`, cache/antrean/prefix, role super, pemegang permission sensitif, jumlah permission usang, baris `Assign:%`, engine dan collation database. Hal yang harus dicek manual di server dicetak di akhir. |
+| `php artisan core:sync-permissions` | Mengirim permission Shield ke Core API. Permission yang hanya dikelola di sini tidak dikirim dan tidak bisa diberikan atau dicabut Core saat login SSO: Horizon dan Log Viewer, `Impersonate:User`, `*:Role`, `Assign:*`, `ManageAccess:User`, dan `*:Tenant`. Baris sisa yang tidak lagi ditawarkan halaman Roles (lihat `permissions:prune-stale`) juga tidak dikirim dan tidak diterima dari Core. |
 
 ## Test
 

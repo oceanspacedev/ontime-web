@@ -31,7 +31,10 @@ class CoreSsoLocalPermissionsTest extends TestCase
         'ViewAny:Tenant', 'Create:Tenant',
     ];
 
-    private const SHARED = ['ViewAny:Employee', 'View:LaporanAbsensi', 'ViewAny:Holiday', 'ViewAny:User', 'Create:Company'];
+    private const SHARED = ['ViewAny:Employee', 'View:LaporanAbsensi', 'ViewAny:Holiday', 'ViewAny:User', 'Create:Company', 'ViewAny:Approver'];
+
+    /** Rows an older deploy left behind: the Roles page no longer offers them and no code checks them. */
+    private const NO_LONGER_OFFERED = ['Restore:Employee', 'ForceDeleteAny:Company', 'Reorder:Shift', 'Replicate:User', 'Update:Approver', 'DeleteAny:Approver'];
 
     protected function setUp(): void
     {
@@ -60,6 +63,46 @@ class CoreSsoLocalPermissionsTest extends TestCase
         $this->assertAuthenticatedAs($user);
         $this->assertEqualsCanonicalizing(['ViewAny:Employee', 'CoreOnly:Thing'], $user->getDirectPermissions()->pluck('name')->all());
         $this->assertSame([], Permission::query()->whereIn('name', ['Assign:PeranBaru', 'Kelola:Tenant'])->pluck('name')->all(), 'Core does not create them either.');
+    }
+
+    public function test_names_the_roles_page_no_longer_offers_are_neither_sent_to_core_nor_taken_from_it(): void
+    {
+        foreach ([...self::NO_LONGER_OFFERED, 'ViewAny:Tenant', 'DeleteAny:Role'] as $name) {
+            $this->assertTrue(RolePermissions::noLongerOffered($name), $name);
+        }
+
+        foreach ([...self::SHARED, 'CoreOnly:Thing', 'Assign:Approver', 'View:Horizon', 'Delete:Role', 'view_any_activity'] as $name) {
+            $this->assertFalse(RolePermissions::noLongerOffered($name), $name);
+        }
+
+        // Not created and not granted at sign-in.
+        $this->signInThroughCore('sso@example.com', ['ViewAny:Employee', 'ViewAny:Approver', ...self::NO_LONGER_OFFERED]);
+
+        $user = User::query()->where('email', 'sso@example.com')->firstOrFail();
+        $this->assertEqualsCanonicalizing(['ViewAny:Employee', 'ViewAny:Approver'], $user->getDirectPermissions()->pluck('name')->all());
+        $this->assertSame(0, Permission::query()->whereIn('name', self::NO_LONGER_OFFERED)->count());
+
+        // Leftover rows are not sent.
+        config(['core.base_url' => 'https://core.test', 'core.service_token' => 'service-token', 'core.system_code' => 'ontime']);
+        Http::preventStrayRequests();
+        Http::fake(['core.test/*' => Http::response(['synced' => 2])]);
+
+        foreach ([...self::NO_LONGER_OFFERED, 'ViewAny:Tenant'] as $name) {
+            Permission::findOrCreate($name, 'web');
+        }
+
+        $this->artisan('core:sync-permissions')->assertSuccessful();
+
+        Http::assertSent(function (Request $request): bool {
+            $sent = array_column($request['permissions'], 'permission');
+
+            $this->assertContains('ViewAny:Employee', $sent);
+            $this->assertContains('ViewAny:Approver', $sent);
+            $this->assertSame([], array_values(array_intersect([...self::NO_LONGER_OFFERED, 'ViewAny:Tenant'], $sent)));
+            $this->assertSame([], array_values(array_filter($sent, RolePermissions::noLongerOffered(...))));
+
+            return true;
+        });
     }
 
     public function test_core_cannot_revoke_locally_managed_permissions_at_sign_in(): void

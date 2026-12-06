@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 use App\Enums\SystemRole;
+use App\Filament\Resources\ApproverResource;
+use App\Filament\Resources\TenantResource;
 use App\Support\RolePermissions;
 use BezhanSalleh\FilamentShield\Resources\Roles\RoleResource;
 use Filament\Pages\Dashboard;
@@ -132,21 +134,21 @@ return [
 
     'policies' => [
         'path' => app_path('Policies'),
-        'merge' => true,
+        // Off, so that a resource listed in resources.manage is offered exactly its own methods; with
+        // merge on, the methods below are added to every resource again.
+        'merge' => false,
         // Never generate resource policies: each resource checks its permissions itself together with
         // the Klien and Akses Data rules, which generated policies would not know.
         'generate' => false,
+        // Only the actions the code checks. Nothing is soft deleted, replicated or reordered through a
+        // permission, so those boxes are not offered (ShieldPermissionCatalogTest guards both directions).
         'methods' => [
-            'viewAny', 'view', 'create', 'update', 'delete', 'deleteAny', 'restore',
-            'forceDelete', 'forceDeleteAny', 'restoreAny', 'replicate', 'reorder',
+            'viewAny', 'view', 'create', 'update', 'delete', 'deleteAny',
         ],
         'single_parameter_methods' => [
             'viewAny',
             'create',
             'deleteAny',
-            'forceDeleteAny',
-            'restoreAny',
-            'reorder',
         ],
     ],
 
@@ -180,6 +182,7 @@ return [
     'resources' => [
         'subject' => 'model',
         'manage' => [
+            // The methods of App\Policies\RolePolicy.
             RoleResource::class => [
                 'viewAny',
                 'view',
@@ -187,9 +190,16 @@ return [
                 'update',
                 'delete',
             ],
+            // The resource itself is retired (closed to everyone); "ViewAny:Approver" is what the master
+            // data API route /master/approvers checks, so it is the only box offered.
+            ApproverResource::class => [
+                'viewAny',
+            ],
         ],
         'exclude' => [
-            //
+            // Klien are managed by the Superadmin only (TenantResource asks isPlatformAdmin()), so a
+            // "…:Tenant" permission would open nothing.
+            TenantResource::class,
         ],
     ],
 

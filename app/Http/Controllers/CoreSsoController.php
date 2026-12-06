@@ -38,11 +38,12 @@ class CoreSsoController extends Controller
 
             // Sync permissions. Core neither grants nor revokes the ones that are managed here only
             // (see RolePermissions::managedLocallyOnly()): what Core sends of those is dropped and what
-            // the account already holds of them stays.
+            // the account already holds of them stays. Names the Roles page no longer offers
+            // (RolePermissions::noLongerOffered()) are dropped as well, so Core cannot bring them back.
             if (isset($ssoUser->user['permissions']) && is_array($ssoUser->user['permissions'])) {
                 $validPermissions = [];
                 foreach ($ssoUser->user['permissions'] as $permissionName) {
-                    if (! is_string($permissionName) || RolePermissions::managedLocallyOnly($permissionName)) {
+                    if (! is_string($permissionName) || RolePermissions::managedLocallyOnly($permissionName) || RolePermissions::noLongerOffered($permissionName)) {
                         continue;
                     }
 

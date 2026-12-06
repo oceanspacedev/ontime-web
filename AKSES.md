@@ -42,9 +42,13 @@ Aturan klien:
 
 Fungsi di atas adalah permission **bawaan** tiap role. Semuanya bisa diubah di halaman Roles (hanya Superadmin, karena role dipakai bersama semua klien), dan role baru dengan nama apa pun bisa dibuat dengan centang sendiri. Role sistem di atas tidak bisa diganti nama atau dihapus.
 
+Halaman Roles hanya menawarkan kotak yang benar-benar dicek kode: enam aksi per menu (`ViewAny`, `View`, `Create`, `Update`, `Delete`, `DeleteAny`), halaman, widget, dan permission khusus di bawah. Kotak `Restore`, `ForceDelete`, `ForceDeleteAny`, `RestoreAny`, `Replicate`, dan `Reorder` tidak ada lagi karena tidak ada yang mengeceknya. Menu Klien tidak punya kotak (hanya Superadmin), dan untuk Penugasan Approver yang sudah pensiun hanya ada `ViewAny:Approver`, yang membuka daftar approver di API (`/master/approvers`) dan secara bawaan hanya dipegang Superadmin.
+
 Yang tetap tidak lewat permission:
 
 - **Role Superadmin memegang semua permission.** Itu dijaga perintah `php artisan permissions:sync-super-role` (langkah deploy setelah `migrate`): permission baru dibuat dan dipasang ke Superadmin, dan centang yang dilepas dari Superadmin di halaman Roles kembali. Role lain tidak disentuh.
+  - `php artisan permissions:prune-stale` menampilkan baris permission lama yang tidak lagi ditawarkan halaman Roles; baris itu baru dihapus bila dijalankan dengan `--force`, secara manual setelah daftarnya dibaca.
+  - `php artisan foundation:audit` mencetak data yang perlu dicek di server sebelum rilis (hanya membaca).
 - **Superadmin** adalah pemilik platform: lolos semua permission, satu-satunya yang melihat lintas klien (menu Klien, ringkasan platform, Horizon, Log Viewer, Roles; Horizon dan Log Viewer tetap butuh permission-nya, yang dipegang role Superadmin secara bawaan), dan satu-satunya yang mengubah Tingkat Jabatan dan Posisi bersama.
 - **Tahap persetujuan** yang memakai role di Alur Persetujuan tetap dicocokkan dengan role akun.
 - **Akun pekerja baru** otomatis mendapat role Employee, Intern, atau Freelancer sesuai jenisnya.

@@ -16,9 +16,10 @@ class SyncCorePermissionsCommand extends Command
 
     public function handle(CoreAuthService $coreAuthService): int
     {
-        // Permissions that are managed here only never go to Core (see RolePermissions::managedLocallyOnly()).
+        // Permissions that are managed here only never go to Core (see RolePermissions::managedLocallyOnly()),
+        // nor do leftover rows of names the Roles page no longer offers (RolePermissions::noLongerOffered()).
         $permissions = Permission::all()
-            ->reject(fn ($p) => RolePermissions::managedLocallyOnly($p->name))
+            ->reject(fn ($p) => RolePermissions::managedLocallyOnly($p->name) || RolePermissions::noLongerOffered($p->name))
             ->values()
             ->map(function ($p) {
                 return [

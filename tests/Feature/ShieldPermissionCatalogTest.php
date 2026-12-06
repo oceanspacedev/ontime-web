@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\SystemRole;
+use App\Filament\Resources\TenantResource;
 use App\Models\User;
 use App\Support\RolePermissions;
 use BezhanSalleh\FilamentShield\Facades\FilamentShield;
@@ -25,18 +26,8 @@ class ShieldPermissionCatalogTest extends TestCase
 {
     use RefreshDatabase;
 
-    /**
-     * Offered on the Roles page for every resource because Shield merges policies.methods into each of
-     * them, but no code checks these actions (nothing is soft deleted, replicated or reordered through a
-     * permission). Pruning policies.methods would remove the boxes; that is left for later.
-     */
-    private const ACTIONS_OFFERED_BUT_NOT_ENFORCED = ['Restore', 'ForceDelete', 'ForceDeleteAny', 'RestoreAny', 'Replicate', 'Reorder'];
-
-    /**
-     * ApproverResource decides access by the approval inbox, not by these names; only "ViewAny:Approver"
-     * is checked, by the master data API route.
-     */
-    private const KEYS_OFFERED_BUT_NOT_ENFORCED = ['View:Approver', 'Create:Approver', 'Update:Approver', 'Delete:Approver', 'DeleteAny:Approver'];
+    /** Actions no code checks: nothing is soft deleted, replicated or reordered through a permission. */
+    private const RETIRED_ACTIONS = ['Restore', 'ForceDelete', 'ForceDeleteAny', 'RestoreAny', 'Replicate', 'Reorder'];
 
     protected function setUp(): void
     {
@@ -74,26 +65,117 @@ class ShieldPermissionCatalogTest extends TestCase
     public function test_every_permission_offered_on_the_roles_page_is_one_the_code_knows(): void
     {
         $offered = $this->offeredOnTheRolesPage();
-        $known = [...RolePermissions::all(), ...$this->keysWrittenInCode()];
 
         $this->assertSame(count($offered), count(array_unique($offered)));
         $this->assertSame($offered, FilamentShield::getEntitiesPermissions());
 
+        // No allow-list: a box that RolePermissions::all() does not know is a box nothing checks.
+        $this->assertSame([], array_values(array_diff($offered, RolePermissions::all())), 'Offered on the Roles page but unknown to the code.');
+        $this->assertSame([], array_values(array_diff(RolePermissions::all(), $offered)), 'Known to the code but not offered on the Roles page.');
+    }
+
+    public function test_actions_nothing_checks_are_not_offered_for_any_resource(): void
+    {
+        $offered = $this->offeredOnTheRolesPage();
+
+        $this->assertSame(['viewAny', 'view', 'create', 'update', 'delete', 'deleteAny'], config('filament-shield.policies.methods'));
+        $this->assertNotEmpty(FilamentShield::getResources());
+
         foreach ($offered as $key) {
-            $this->assertTrue(
-                in_array($key, $known, true) || $this->isOfferedButNotEnforced($key),
-                "{$key} is offered on the Roles page but the code does not know it.",
-            );
+            $this->assertNotContains(explode(':', $key)[0], self::RETIRED_ACTIONS, $key);
+            $this->assertFalse(RolePermissions::noLongerOffered($key), $key);
         }
 
-        // The allow-list must not hide a key that became real or is no longer offered.
-        foreach (self::KEYS_OFFERED_BUT_NOT_ENFORCED as $key) {
-            $this->assertTrue(in_array($key, $offered, true), "{$key} is no longer offered; remove it from the allow-list.");
+        foreach (self::RETIRED_ACTIONS as $action) {
+            foreach (['Employee', 'Company', 'User', 'Role', 'Approver', 'Tenant'] as $subject) {
+                $this->assertNotContains("{$action}:{$subject}", RolePermissions::all());
+                $this->assertTrue(RolePermissions::noLongerOffered("{$action}:{$subject}"), "{$action}:{$subject}");
+            }
         }
 
-        foreach ($known as $key) {
-            $this->assertFalse($this->isOfferedButNotEnforced($key), "{$key} is known to the code now; remove it from the allow-list.");
+        // What every resource keeps: the six actions the resources and the API routes check.
+        foreach (['ViewAny', 'View', 'Create', 'Update', 'Delete', 'DeleteAny'] as $action) {
+            $this->assertContains("{$action}:Employee", $offered);
+            $this->assertContains("{$action}:Company", $offered);
         }
+
+        // The Role boxes are the methods of RolePolicy.
+        $this->assertSame(['ViewAny:Role', 'View:Role', 'Create:Role', 'Update:Role', 'Delete:Role'], $this->offeredFor('RoleResource'));
+        $this->assertTrue(RolePermissions::noLongerOffered('DeleteAny:Role'));
+    }
+
+    public function test_only_the_approver_permission_the_api_checks_is_offered(): void
+    {
+        $this->assertSame(['ViewAny:Approver'], $this->offeredFor('ApproverResource'));
+        $this->assertSame('ViewAny:Approver', RolePermissions::VIEW_APPROVERS);
+        $this->assertContains(RolePermissions::VIEW_APPROVERS, RolePermissions::all());
+        $this->assertFalse(RolePermissions::noLongerOffered('ViewAny:Approver'));
+        $this->assertFalse(RolePermissions::managedLocallyOnly('ViewAny:Approver'));
+
+        foreach (['View:Approver', 'Create:Approver', 'Update:Approver', 'Delete:Approver', 'DeleteAny:Approver'] as $key) {
+            $this->assertNotContains($key, $this->offeredOnTheRolesPage());
+            $this->assertTrue(RolePermissions::noLongerOffered($key), $key);
+        }
+
+        // The role is not the resource: "Assign:Approver" and the Approver role keep their meaning.
+        $this->assertFalse(RolePermissions::noLongerOffered('Assign:Approver'));
+        $this->assertContains('Assign:Approver', $this->offeredOnTheRolesPage());
+
+        // No role gets the approvers list by default: it is the Superadmin's, or ticked on the Roles page.
+        foreach (RolePermissions::defaults() as $role => $permissions) {
+            $this->assertNotContains('ViewAny:Approver', $permissions, $role);
+        }
+
+        $this->assertTrue(Role::findByName(SystemRole::Superadmin->value)->hasPermissionTo('ViewAny:Approver'));
+
+        $admin = User::factory()->create();
+        $admin->assignRole(SystemRole::Admin->value);
+        Sanctum::actingAs($admin);
+        $this->getJson('/api/v1/master/approvers')->assertForbidden();
+
+        $holder = User::factory()->create();
+        $holder->assignRole(SystemRole::Admin->value);
+        $holder->givePermissionTo('ViewAny:Approver');
+        Sanctum::actingAs($holder);
+        $this->getJson('/api/v1/master/approvers')->assertOk();
+
+        $superadmin = User::factory()->create();
+        $superadmin->assignRole(SystemRole::Superadmin->value);
+        Sanctum::actingAs($superadmin);
+        $this->getJson('/api/v1/master/approvers')->assertOk();
+    }
+
+    public function test_klien_permissions_are_not_offered_and_klien_stay_with_the_superadmin(): void
+    {
+        $this->assertSame([], $this->offeredFor('TenantResource'));
+
+        foreach ([...$this->offeredOnTheRolesPage(), ...RolePermissions::all()] as $key) {
+            $this->assertStringEndsNotWith(':Tenant', $key);
+        }
+
+        foreach (['ViewAny:Tenant', 'Create:Tenant', 'DeleteAny:Tenant', 'Restore:Tenant'] as $key) {
+            $this->assertTrue(RolePermissions::noLongerOffered($key), $key);
+            $this->assertTrue(RolePermissions::managedLocallyOnly($key), $key);
+        }
+
+        // A leftover row changes nothing: the Klien menu asks who the account is, not what it holds.
+        $admin = User::factory()->create();
+        $admin->assignRole(SystemRole::Admin->value);
+
+        foreach (['ViewAny:Tenant', 'Create:Tenant', 'Update:Tenant', 'Delete:Tenant', 'DeleteAny:Tenant'] as $key) {
+            $admin->givePermissionTo(Permission::findOrCreate($key, 'web'));
+        }
+
+        $this->actingAs($admin);
+        $this->assertFalse(TenantResource::canViewAny());
+        $this->assertFalse(TenantResource::canCreate());
+        $this->assertFalse(TenantResource::canDeleteAny());
+
+        $superadmin = User::factory()->create();
+        $superadmin->assignRole(SystemRole::Superadmin->value);
+        $this->actingAs($superadmin);
+        $this->assertTrue(TenantResource::canViewAny());
+        $this->assertTrue(TenantResource::canCreate());
     }
 
     public function test_approval_flow_permissions_are_not_offered_as_company_permissions(): void
@@ -177,10 +259,15 @@ class ShieldPermissionCatalogTest extends TestCase
         return array_values(array_unique($keys));
     }
 
-    private function isOfferedButNotEnforced(string $key): bool
+    /**
+     * @return list<string>
+     */
+    private function offeredFor(string $resourceBasename): array
     {
-        return in_array($key, self::KEYS_OFFERED_BUT_NOT_ENFORCED, true)
-            || in_array(explode(':', $key)[0], self::ACTIONS_OFFERED_BUT_NOT_ENFORCED, true);
+        $resource = collect(FilamentShield::getResources())
+            ->first(fn (array $resource): bool => class_basename($resource['resourceFqcn']) === $resourceBasename);
+
+        return $resource === null ? [] : array_values(array_column($resource['permissions'], 'key'));
     }
 
     /**

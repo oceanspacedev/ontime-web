@@ -46,17 +46,32 @@ final class RolePermissions
     /** Kebijakan absensi of every company in reach over the master data API. */
     public const VIEW_COMPANY_POLICIES = 'ViewAny:CompanyPolicy';
 
+    /**
+     * The approvers list over the master data API. The only Approver name: the panel's ApproverResource is
+     * retired, and config/filament-shield.php offers just this box for it.
+     */
+    public const VIEW_APPROVERS = 'ViewAny:Approver';
+
     /** Prefix of "Assign:<Role>": which roles an account may hand out. */
     public const ASSIGN_PREFIX = 'Assign:';
 
     /** CRUD actions given for a resource with full access. */
     private const CRUD = ['ViewAny', 'View', 'Create', 'Update', 'Delete', 'DeleteAny'];
 
+    /** The actions of App\Policies\RolePolicy (resources.manage in config/filament-shield.php). */
+    private const ROLE_ACTIONS = ['ViewAny', 'View', 'Create', 'Update', 'Delete'];
+
+    /**
+     * Actions the Roles page offered for every resource until nothing was found to check them. Their
+     * rows may still exist; see noLongerOffered().
+     */
+    private const RETIRED_ACTIONS = ['Restore', 'ForceDelete', 'ForceDeleteAny', 'RestoreAny', 'Replicate', 'Reorder'];
+
     /** Resources whose CRUD names always exist, also before shield:generate ran. */
     private const MODELS = [
         'ApprovalFlow', 'Attendance', 'AttendanceCorrection', 'Company', 'CompanyLocation', 'Division',
         'Employee', 'Freelancer', 'Intern', 'JobLevel', 'JobTitle', 'LeaveRequest', 'OvertimeRequest',
-        'Resignation', 'Role', 'Shift', 'ShiftSchedule', 'ShiftSwapRequest', 'Tenant', 'User',
+        'Resignation', 'Shift', 'ShiftSchedule', 'ShiftSwapRequest', 'User',
     ];
 
     private const PAGES_AND_WIDGETS = [
@@ -111,6 +126,26 @@ final class RolePermissions
             || str_starts_with($name, self::ASSIGN_PREFIX)
             || str_ends_with($name, ':Role')
             || str_ends_with($name, ':Tenant');
+    }
+
+    /**
+     * Names the Roles page offered before and no longer does, because no code checks them: the retired
+     * actions of every resource, every "…:Tenant", and the CRUD names of Role and Approver that are not
+     * in all() ("DeleteAny:Role", every Approver name but VIEW_APPROVERS). Their rows are not deleted by a
+     * deploy (permissions:prune-stale lists them), so until then they are neither sent to Core nor taken
+     * from it.
+     */
+    public static function noLongerOffered(string $name): bool
+    {
+        if (in_array($name, self::all(), true) || ! str_contains($name, ':')) {
+            return false;
+        }
+
+        [$action, $subject] = explode(':', $name, 2);
+
+        return in_array($action, self::RETIRED_ACTIONS, true)
+            || $subject === 'Tenant'
+            || (in_array($subject, ['Approver', 'Role'], true) && in_array($action, self::CRUD, true));
     }
 
     /**
@@ -187,11 +222,12 @@ final class RolePermissions
     }
 
     /**
-     * Every permission name that must exist as a row even where shield:generate never ran (production
-     * only runs migrations): the CRUD names of MODELS, pages and widgets, the custom permissions and every
-     * role default. ensurePermissionsExist() creates them, so they can be granted and held by the
-     * Superadmin role. The Roles page does not read this list: it offers Shield's own catalog, which
-     * ShieldPermissionCatalogTest keeps in step with it.
+     * Every permission name the application knows. Each must exist as a row even where shield:generate
+     * never ran (production only runs migrations): the CRUD names of MODELS, the Role actions, the
+     * approvers list, pages and widgets, the custom permissions and every role default.
+     * ensurePermissionsExist() creates them, so they can be granted and held by the Superadmin role. The
+     * Roles page does not read this list: it offers Shield's own catalog, and ShieldPermissionCatalogTest
+     * keeps the two equal, name for name.
      *
      * @return list<string>
      */
@@ -199,6 +235,8 @@ final class RolePermissions
     {
         return array_values(array_unique([
             ...self::actions(self::MODELS, self::CRUD),
+            ...self::actions(['Role'], self::ROLE_ACTIONS),
+            self::VIEW_APPROVERS,
             ...self::PAGES_AND_WIDGETS,
             ...array_keys(self::customPermissions()),
             ...array_merge(...array_values(self::defaults())),
