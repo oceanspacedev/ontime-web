@@ -30,6 +30,9 @@ final class RolePermissions
     /** Set the Akses Data of an account in Manajemen User. */
     public const MANAGE_ACCESS = 'ManageAccess:User';
 
+    /** "Masuk sebagai": open the panel as another account (see User::canBeImpersonated()). */
+    public const IMPERSONATE = 'Impersonate:User';
+
     /** The CESA food waste report link. */
     public const VIEW_WASTE_REPORT = 'View:WasteReport';
 
@@ -78,6 +81,8 @@ final class RolePermissions
             self::APPROVE_ALL_STAGES => 'Satu persetujuan menutup semua tahap',
             self::FILL_ACTUAL_DURATION => 'Mengisi durasi lembur aktual',
             self::MANAGE_ACCESS => 'Mengatur Akses Data akun',
+            // No role gets this by default: only the Superadmin, who holds every permission.
+            self::IMPERSONATE => 'Masuk sebagai akun lain',
             self::VIEW_WASTE_REPORT => 'Melihat laporan waste',
             self::NOTIFY_TEAM_ATTENDANCE => 'Menerima pengingat tim yang belum absen',
             // Checked by the master data API only; neither has a resource in the panel.
@@ -101,7 +106,7 @@ final class RolePermissions
     public static function managedLocallyOnly(string $name): bool
     {
         return array_key_exists($name, ObservabilityAccess::shieldPermissions())
-            || in_array($name, ['Impersonate:User', self::MANAGE_ACCESS], true)
+            || in_array($name, [self::IMPERSONATE, self::MANAGE_ACCESS], true)
             || str_starts_with($name, self::ASSIGN_PREFIX)
             || str_ends_with($name, ':Role')
             || str_ends_with($name, ':Tenant');

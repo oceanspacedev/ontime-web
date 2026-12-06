@@ -10,6 +10,7 @@ use App\Services\Face\BasicFaceVerifier;
 use App\Services\Face\CompreFaceVerifier;
 use App\Services\Face\FaceVerifier;
 use App\Services\SessionResolver;
+use App\Support\AuditedImpersonateManager;
 use App\Support\IdleApiTokens;
 use App\Support\ObservabilityAccess;
 use App\Support\StorageUrl;
@@ -23,6 +24,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
@@ -32,6 +34,9 @@ use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
 use Laravel\Socialite\Facades\Socialite;
 use Spatie\Permission\Models\Role;
+use STS\FilamentImpersonate\Events\EnterImpersonation;
+use STS\FilamentImpersonate\Events\LeaveImpersonation;
+use STS\FilamentImpersonate\ImpersonateManager;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -47,6 +52,9 @@ class AppServiceProvider extends ServiceProvider
         // One resolver per request (or job): its holiday and first-roster-row caches then serve every caller
         // of the request instead of being read again by each service that asks.
         $this->app->scoped(SessionResolver::class);
+
+        // Logs the end of an impersonation that the package ends silently (logout, new login).
+        $this->app->scoped(ImpersonateManager::class, AuditedImpersonateManager::class);
 
         $this->app->bind(FaceVerifier::class, fn (Application $app): FaceVerifier => match (config('services.face.driver')) {
             'compreface' => $app->make(CompreFaceVerifier::class),
@@ -96,6 +104,7 @@ class AppServiceProvider extends ServiceProvider
         }
 
         $this->protectSystemRoles();
+        $this->logImpersonation();
         $this->nameApprovalFlowPermissions();
         $this->explainBlockedDeletions();
         $this->limitOtpLogin();
@@ -161,6 +170,29 @@ class AppServiceProvider extends ServiceProvider
                     'data.name' => 'Nama role sistem tidak boleh diubah karena dipakai langsung oleh aplikasi.',
                 ]);
             }
+        });
+    }
+
+    /**
+     * "Masuk sebagai" opens the panel as another account, so every start and end is written to the
+     * application log.
+     */
+    protected function logImpersonation(): void
+    {
+        Event::listen(EnterImpersonation::class, function (EnterImpersonation $event): void {
+            Log::info('Impersonation started.', [
+                'impersonator_id' => $event->impersonator->getAuthIdentifier(),
+                'impersonated_id' => $event->impersonated->getAuthIdentifier(),
+                'ip' => request()->ip(),
+            ]);
+        });
+
+        Event::listen(LeaveImpersonation::class, function (LeaveImpersonation $event): void {
+            Log::info('Impersonation ended.', [
+                'impersonator_id' => $event->impersonator->getAuthIdentifier(),
+                'impersonated_id' => $event->impersonated?->getAuthIdentifier(),
+                'ip' => request()->ip(),
+            ]);
         });
     }
 

@@ -13,7 +13,7 @@ class EditUser extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            UserResource::impersonateAction(),
+            UserResource::impersonateAction()->record($this->getRecord()),
             DeleteAction::make(),
         ];
     }

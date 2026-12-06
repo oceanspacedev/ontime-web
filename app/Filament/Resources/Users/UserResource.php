@@ -13,16 +13,13 @@ use App\Models\JobTitle;
 use App\Models\User;
 use App\Services\ClientAccountService;
 use App\Services\DataAccessService;
-use App\Services\ImpersonationService;
 use App\Support\RolePermissions;
 use BackedEnum;
 use Closure;
-use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
-use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
@@ -41,6 +38,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Unique;
+use STS\FilamentImpersonate\Actions\Impersonate;
 use UnitEnum;
 
 class UserResource extends Resource
@@ -51,6 +49,7 @@ class UserResource extends Resource
     {
         $query = parent::getEloquentQuery()
             ->with([
+                'tenant',
                 'roles',
                 'accessibleCompanies',
                 'accessibleDivisions',
@@ -60,7 +59,12 @@ class UserResource extends Resource
                 'intern.division',
                 'freelancer.company',
                 'freelancer.division',
-            ]);
+            ])
+            // User::canBeImpersonated() compares permissions per row for an impersonator who is not the Superadmin.
+            ->when(
+                ($user = auth()->user()) !== null && ! $user->isPlatformAdmin() && $user->canImpersonate(),
+                fn (Builder $query) => $query->with(['permissions', 'roles.permissions']),
+            );
 
         // Accounts of workers inside the data access (and, with data access "Semua", accounts without a
         // worker profile), never accounts holding a role the user cannot grant, nor their own.
@@ -582,24 +586,18 @@ class UserResource extends Resource
     }
 
     /**
-     * Superadmin only: open the panel as this account (see ImpersonationService).
+     * "Masuk sebagai": who may use it and on which account is decided by User::canImpersonate() and
+     * User::canBeImpersonated().
      */
-    public static function impersonateAction(): Action
+    public static function impersonateAction(): Impersonate
     {
-        return Action::make('impersonate')
-            ->label('Login sebagai')
-            ->icon('heroicon-o-arrow-right-end-on-rectangle')
-            ->color('gray')
+        return Impersonate::make()
             ->requiresConfirmation()
-            ->modalHeading(fn (User $record): string => "Login sebagai {$record->name}?")
-            ->modalDescription('Anda akan melihat panel persis seperti akun ini sampai menekan "Kembali ke akun saya". Semua tindakan tercatat atas nama akun ini dan aktivitas impersonate dicatat di log.')
-            ->modalSubmitActionLabel('Login sebagai akun ini')
-            ->visible(fn (User $record): bool => app(ImpersonationService::class)->canImpersonate(auth()->user(), $record))
-            ->action(function (User $record, Action $action): void {
-                app(ImpersonationService::class)->start(auth()->user(), $record);
-
-                $action->redirect(Filament::getUrl());
-            });
+            ->modalHeading(fn (User $record): string => __('filament-impersonate::action.modal_heading', ['name' => filament()->getUserName($record)]))
+            ->modalDescription(__('filament-impersonate::action.modal_description'))
+            ->modalSubmitActionLabel(__('filament-impersonate::action.modal_submit'))
+            ->redirectTo(fn (): string => filament()->getUrl())
+            ->backTo(fn (): string => static::getUrl('index'));
     }
 
     public static function getPages(): array

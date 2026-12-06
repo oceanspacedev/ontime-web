@@ -4,7 +4,7 @@ namespace App\Providers\Filament;
 
 use App\Filament\Widgets\PresensiWidget;
 use App\Filament\Widgets\UserProfileWidget;
-use App\Services\ImpersonationService;
+use App\Http\Middleware\EndLegacyImpersonationSession;
 use App\Support\WasteReport;
 use Apriansyahrs\MekayaTheme\Auth\MekayaLogin;
 use Apriansyahrs\MekayaTheme\MekayaPlugin;
@@ -25,6 +25,7 @@ use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
+use STS\FilamentImpersonate\Facades\Impersonation;
 
 class AdminPanelProvider extends PanelProvider
 {
@@ -40,16 +41,11 @@ class AdminPanelProvider extends PanelProvider
                 PanelsRenderHook::AUTH_LOGIN_FORM_AFTER,
                 fn () => view('auth.login-extra'),
             )
-            // OneSignal web push: links the signed-in user's browser for reminders and approvals. Skipped while a
-            // Superadmin impersonates, so the account's pushes never go to the Superadmin's browser.
+            // OneSignal web push: links the signed-in user's browser for reminders and approvals. Skipped while
+            // impersonating ("Masuk sebagai"), so the account's pushes never go to the impersonator's browser.
             ->renderHook(
                 PanelsRenderHook::BODY_END,
-                fn () => app(ImpersonationService::class)->isImpersonating() ? '' : view('filament.hooks.onesignal'),
-            )
-            // "Login sebagai" banner with the way back to the Superadmin's own account.
-            ->renderHook(
-                PanelsRenderHook::BODY_START,
-                fn () => view('filament.hooks.impersonation-banner'),
+                fn () => Impersonation::isImpersonating() ? '' : view('filament.hooks.onesignal'),
             )
             // Tautan Horizon dan Log Viewer di footer sidebar Mekaya (hanya untuk yang berhak, lihat ObservabilityAccess).
             ->renderHook(
@@ -90,6 +86,7 @@ class AdminPanelProvider extends PanelProvider
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
                 StartSession::class,
+                EndLegacyImpersonationSession::class,
                 AuthenticateSession::class,
                 ShareErrorsFromSession::class,
                 PreventRequestForgery::class,

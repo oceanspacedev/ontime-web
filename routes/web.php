@@ -6,7 +6,6 @@ use App\Http\Controllers\AppEmailLoginController;
 use App\Http\Controllers\AttendancePhotoController;
 use App\Http\Controllers\CoreSsoController;
 use App\Http\Controllers\GoogleMapsCheckController;
-use App\Http\Controllers\ImpersonationController;
 use App\Http\Controllers\PanduanVideoController;
 use App\Http\Controllers\TeamRecapDownloadController;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -59,10 +58,6 @@ Route::post('/upload-selfie', [AttendancePhotoController::class, 'upload'])->nam
 Route::get('/admin/panduan/video/{file}', PanduanVideoController::class)
     ->where('file', '[a-z0-9]+(?:-[a-z0-9]+)*\.(?:mp4|jpg)')
     ->name('panduan.video');
-
-// "Kembali ke akun saya" from the impersonation banner; see App\Services\ImpersonationService. The
-// controller checks the login itself: there is no "login" route for the auth middleware to send a guest to.
-Route::post('/impersonate/leave', [ImpersonationController::class, 'leave'])->name('impersonate.leave');
 
 // Hidden page where Pengaturan Sistem tries a Google Maps key from the panel's own address. The controller
 // checks the permission itself: there is no "login" route for the auth middleware to send a guest to.

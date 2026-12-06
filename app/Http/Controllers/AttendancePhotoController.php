@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use STS\FilamentImpersonate\Facades\Impersonation;
 use Throwable;
 
 class AttendancePhotoController extends Controller
@@ -30,7 +31,8 @@ class AttendancePhotoController extends Controller
      * components show as is.
      *
      * An account that may no longer sign in (switched off, or its Klien switched off) gets a 403 before
-     * anything is stored, like the panel and the API refuse it. A write the disk refuses without
+     * anything is stored, like the panel and the API refuse it, and so does a session opened with "Masuk
+     * sebagai" (see HasPresensiActions::refuseWhileImpersonating()). A write the disk refuses without
      * throwing answers 500 and issues no token.
      */
     public function upload(Request $request): JsonResponse
@@ -48,6 +50,14 @@ class AttendancePhotoController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Akun Anda tidak aktif. Hubungi admin untuk mengaktifkannya kembali.',
+            ], 403);
+        }
+
+        // No selfie is stored for an account someone else opened with "Masuk sebagai".
+        if (Impersonation::isImpersonating()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Presensi tidak bisa dilakukan saat masuk sebagai akun lain.',
             ], 403);
         }
 

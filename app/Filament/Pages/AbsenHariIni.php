@@ -99,6 +99,10 @@ class AbsenHariIni extends Page
                     ]),
             ])
             ->action(function (array $data): void {
+                if ($this->refuseWhileImpersonating()) {
+                    return;
+                }
+
                 $profile = $this->getLinkedProfile();
 
                 if (! $profile) {

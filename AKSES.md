@@ -44,7 +44,7 @@ Fungsi di atas adalah permission **bawaan** tiap role. Semuanya bisa diubah di h
 
 Yang tetap tidak lewat permission:
 
-- **Superadmin** adalah pemilik platform: lolos semua permission, satu-satunya yang melihat lintas klien (menu Klien, ringkasan platform, Horizon, Log Viewer, Roles, Login sebagai; Horizon dan Log Viewer tetap butuh permission-nya, yang dipegang role Superadmin secara bawaan), dan satu-satunya yang mengubah Tingkat Jabatan dan Posisi bersama.
+- **Superadmin** adalah pemilik platform: lolos semua permission, satu-satunya yang melihat lintas klien (menu Klien, ringkasan platform, Horizon, Log Viewer, Roles; Horizon dan Log Viewer tetap butuh permission-nya, yang dipegang role Superadmin secara bawaan), dan satu-satunya yang mengubah Tingkat Jabatan dan Posisi bersama.
 - **Tahap persetujuan** yang memakai role di Alur Persetujuan tetap dicocokkan dengan role akun.
 - **Akun pekerja baru** otomatis mendapat role Employee, Intern, atau Freelancer sesuai jenisnya.
 
@@ -56,9 +56,12 @@ Permission khusus (tab Custom di halaman Roles):
 | `ApproveAllStages:Approval` | Satu persetujuan menutup semua tahap | Koordinator |
 | `FillActualDuration:OvertimeRequest` | Mengisi durasi lembur aktual | Admin, Koordinator, Approver, BOD |
 | `ManageAccess:User` | Mengatur Akses Data akun | Admin |
+| `Impersonate:User` | Masuk sebagai akun lain (lihat di bawah tabel ini) | Tidak ada (hanya Superadmin) |
 | `View:WasteReport` | Tautan laporan waste | Koordinator |
 | `Notify:TeamAttendance` | Pengingat tim yang belum absen | Koordinator |
 | `Assign:<Role>` | Boleh memberi role itu | PIC: Admin. Admin: Koordinator, BOD, Approver, Employee, Intern, Freelancer. Koordinator: BOD, Approver, Employee, Intern, Freelancer |
+
+Aksi **Masuk sebagai** di tabel Manajemen User dan di halaman Edit user hanya untuk akun yang memegang permission `Impersonate:User`; secara bawaan hanya Superadmin. Akun yang bisa dimasuki harus memenuhi semua syarat berikut: (1) bukan Superadmin; (2) bisa membuka panel: akunnya aktif, Klien-nya aktif, dan punya role; (3) jangkauan datanya berada di dalam jangkauan pelaku: pelaku selain Superadmin hanya bisa memasuki akun dari Klien yang sama, yang Akses Data-nya tidak lebih luas dari miliknya, dan yang data pekerjanya berada dalam Akses Data pelaku (akun tanpa data pekerja hanya untuk pelaku dengan Akses Data Semua); (4) semua permission akun itu, lewat role maupun langsung, juga dimiliki pelaku (Superadmin lolos semua permission, jadi syarat ini tidak diperiksa baginya). Setiap mulai dan akhir sesi dicatat di log aplikasi (`Impersonation started.` / `Impersonation ended.`) beserta ID pelaku, ID akun yang dimasuki, dan alamat IP, termasuk bila sesi berakhir karena logout. Tombol **Kembali ke akun saya** menolak pelaku yang akunnya sudah dihapus, dinonaktifkan, atau kehilangan permission-nya, lalu mengakhiri sesi. Semua tindakan selama sesi itu tercatat atas nama akun yang dimasuki; karena itu check in, check out, selfie, dan pendaftaran Foto Master Wajah di panel ditolak selama sesi tersebut. Permission ini hanya dikelola di sini: tidak dikirim ke Core dan tidak bisa diberikan atau dicabut lewat login SSO.
 
 ## Akses Data
 

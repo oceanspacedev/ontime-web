@@ -5,9 +5,11 @@ namespace App\Models;
 use App\Enums\DataScope;
 use App\Enums\SystemRole;
 use App\Services\DataAccessService;
+use App\Support\RolePermissions;
 use App\Traits\HasNormalizedPhone;
 use App\Traits\PreventsDeletionWhileInUse;
 use Database\Factories\UserFactory;
+use Filament\Facades\Filament;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -344,7 +346,12 @@ class User extends Authenticatable implements FilamentUser
             return false;
         }
 
-        return $this->tenant_id === null || (bool) $this->tenant()->value('is_active');
+        if ($this->tenant_id === null) {
+            return true;
+        }
+
+        // Account lists eager load the Klien; a single account check reads the flag.
+        return (bool) ($this->relationLoaded('tenant') ? $this->tenant?->is_active : $this->tenant()->value('is_active'));
     }
 
     public function canAccessPanel(Panel $panel): bool
@@ -355,6 +362,78 @@ class User extends Authenticatable implements FilamentUser
         }
 
         // Every page decides access by role, so an account without any role has nothing to do here.
-        return $this->roles()->exists();
+        return $this->relationLoaded('roles') ? $this->roles->isNotEmpty() : $this->roles()->exists();
+    }
+
+    /**
+     * "Masuk sebagai" (filament-impersonate) for holders of "Impersonate:User"; the Superadmin passes through
+     * Gate::before. Without this method the package lets anyone who can open an account impersonate it.
+     */
+    public function canImpersonate(): bool
+    {
+        return $this->can(RolePermissions::IMPERSONATE);
+    }
+
+    /**
+     * The signed-in impersonator may open the panel as this account when:
+     * 1. it is not a Superadmin (whoever signs in as one passes every check through Gate::before);
+     * 2. it may open the panel itself: an active account of an active Klien, with a role;
+     * 3. its data reach lies inside the impersonator's (see hasReachWithin());
+     * 4. every permission it holds is also held by the impersonator.
+     *
+     * Computed once per request for each pair, because the Users table asks for every row.
+     */
+    public function canBeImpersonated(): bool
+    {
+        $impersonator = Filament::auth()->user();
+
+        return once(fn (): bool => $impersonator instanceof self
+            && ! $this->isPlatformAdmin()
+            && $this->canAccessPanel(Filament::getCurrentOrDefaultPanel())
+            && $this->hasReachWithin($impersonator)
+            && $this->hasNoPermissionBeyond($impersonator));
+    }
+
+    /**
+     * The Superadmin reaches every account. Anyone else only an account of their own Klien whose Akses
+     * Data is not wider than their own and whose worker profiles all lie inside their Akses Data; an
+     * account without a worker profile needs Akses Data "Semua".
+     */
+    private function hasReachWithin(self $impersonator): bool
+    {
+        if (DataAccessService::hasGlobalAccess($impersonator)) {
+            return true;
+        }
+
+        if (! DataAccessService::sameTenant($impersonator, $this) || ! DataAccessService::accountReachWithin($impersonator, $this)) {
+            return false;
+        }
+
+        $this->loadMissing(['employee', 'intern', 'freelancer']);
+        $workers = DataAccessService::ownProfiles($this);
+
+        if ($workers === []) {
+            return DataAccessService::canGrantAccess($impersonator, DataScope::All);
+        }
+
+        return collect($workers)->every(fn (Model $worker): bool => DataAccessService::canManageWorker($impersonator, $worker));
+    }
+
+    /**
+     * Permissions through roles and direct ones. Skipped for the Superadmin, who passes every check
+     * through Gate::before.
+     */
+    private function hasNoPermissionBeyond(self $impersonator): bool
+    {
+        if ($impersonator->isPlatformAdmin()) {
+            return true;
+        }
+
+        $this->loadMissing(['permissions', 'roles.permissions']);
+
+        return $this->getAllPermissions()
+            ->pluck('name')
+            ->diff($impersonator->getAllPermissions()->pluck('name'))
+            ->isEmpty();
     }
 }

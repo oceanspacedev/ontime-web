@@ -50,9 +50,10 @@ class ScheduleSchemaAndBackfillTest extends TestCase
      * Migrations added after this package, rolled back first (WP12: the check-in results kept aside
      * while a check-out waits for approval; WPFX: the state a row had before a leave turned it into one; the
      * colleague's schedule row a cover replaces; the change-log entries of cover rows approved before the
-     * change log existed; the default permissions of every role; the platform settings table).
+     * change log existed; the default permissions of every role; the platform settings table; the restored
+     * role defaults; the "Impersonate:User" permission).
      */
-    private const LATER_MIGRATION_COUNT = 6;
+    private const LATER_MIGRATION_COUNT = 8;
 
     private Company $company;
 
