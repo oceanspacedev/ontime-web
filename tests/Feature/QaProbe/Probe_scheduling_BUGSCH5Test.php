@@ -23,6 +23,9 @@ class Probe_scheduling_BUGSCH5Test extends TestCase
 
     public function test_copy_week_copies_the_sunday_schedule(): void
     {
+        // The copied weeks are fixed dates; keep them in the future whatever day the suite runs.
+        $this->travelTo('2026-11-10 09:00:00');
+
         $this->seed(RoleSeeder::class);
 
         $company = Company::create(['name' => 'PT SCH5', 'code' => 'SCH5', 'latitude' => -6.2, 'longitude' => 106.8, 'is_active' => true]);

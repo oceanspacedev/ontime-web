@@ -161,6 +161,9 @@ class ShiftScheduleTest extends TestCase
 
     public function test_bulk_assign_only_fills_the_chosen_weekdays(): void
     {
+        // On a Monday no chosen weekend day is already in the past (past days need a reason).
+        $this->travelTo('2026-11-02 09:00:00');
+
         $employee = $this->makeEmployee();
         $monday = today()->startOfWeek();
 
