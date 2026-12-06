@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\Core\CoreUserSynchronizer;
+use App\Support\RolePermissions;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Auth;
 use Laravel\Socialite\Facades\Socialite;
@@ -35,14 +36,25 @@ class CoreSsoController extends Controller
             // Sync user details and auto-link employee
             $user = $userSynchronizer->sync($ssoUser->getRaw());
 
-            // Sync permissions
+            // Sync permissions. Core neither grants nor revokes the ones that are managed here only
+            // (see RolePermissions::managedLocallyOnly()): what Core sends of those is dropped and what
+            // the account already holds of them stays.
             if (isset($ssoUser->user['permissions']) && is_array($ssoUser->user['permissions'])) {
                 $validPermissions = [];
                 foreach ($ssoUser->user['permissions'] as $permissionName) {
+                    if (! is_string($permissionName) || RolePermissions::managedLocallyOnly($permissionName)) {
+                        continue;
+                    }
+
                     Permission::findOrCreate($permissionName, 'web');
                     $validPermissions[] = $permissionName;
                 }
-                $user->syncPermissions($validPermissions);
+
+                $keptLocally = $user->getDirectPermissions()->pluck('name')
+                    ->filter(fn (string $name): bool => RolePermissions::managedLocallyOnly($name))
+                    ->all();
+
+                $user->syncPermissions([...$validPermissions, ...$keptLocally]);
             }
 
             // Log the user in

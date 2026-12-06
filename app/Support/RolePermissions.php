@@ -36,6 +36,12 @@ final class RolePermissions
     /** The push about team members who have not checked in yet. */
     public const NOTIFY_TEAM_ATTENDANCE = 'Notify:TeamAttendance';
 
+    /** Hari libur over the master data API. */
+    public const VIEW_HOLIDAYS = 'ViewAny:Holiday';
+
+    /** Kebijakan absensi of every company in reach over the master data API. */
+    public const VIEW_COMPANY_POLICIES = 'ViewAny:CompanyPolicy';
+
     /** Prefix of "Assign:<Role>": which roles an account may hand out. */
     public const ASSIGN_PREFIX = 'Assign:';
 
@@ -74,13 +80,31 @@ final class RolePermissions
             self::MANAGE_ACCESS => 'Mengatur Akses Data akun',
             self::VIEW_WASTE_REPORT => 'Melihat laporan waste',
             self::NOTIFY_TEAM_ATTENDANCE => 'Menerima pengingat tim yang belum absen',
+            // Checked by the master data API only; neither has a resource in the panel.
+            self::VIEW_HOLIDAYS => 'Melihat hari libur (API)',
+            self::VIEW_COMPANY_POLICIES => 'Melihat kebijakan absensi (API)',
             ...$assign,
+            // No role gets these by default; they also need the platform owner's reach (see ObservabilityAccess).
+            ...ObservabilityAccess::shieldPermissions(),
         ];
     }
 
     public static function assign(string $roleName): string
     {
         return self::ASSIGN_PREFIX.$roleName;
+    }
+
+    /**
+     * Permissions that only this application hands out: Core SSO neither receives their names nor may
+     * grant or revoke them (observability, impersonation, roles, role assignment, Akses Data, Klien).
+     */
+    public static function managedLocallyOnly(string $name): bool
+    {
+        return array_key_exists($name, ObservabilityAccess::shieldPermissions())
+            || in_array($name, ['Impersonate:User', self::MANAGE_ACCESS], true)
+            || str_starts_with($name, self::ASSIGN_PREFIX)
+            || str_ends_with($name, ':Role')
+            || str_ends_with($name, ':Tenant');
     }
 
     /**

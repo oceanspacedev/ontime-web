@@ -128,7 +128,7 @@ Pemasangannya sama dengan dnd-web, gais-web, dan helpdesk-web.
 | `/horizon` | Antrean `notifications`, `default`, dan `exports`: job yang berjalan, gagal, dan metriknya. |
 | `/log-viewer` | Isi file log di `storage/logs`. |
 
-- **Akses:** keduanya hanya bisa dibuka Superadmin dan Admin dengan Akses Data "Semua", karena isinya mencakup seluruh badan usaha. Tautannya ada di menu Observability di panel.
+- **Akses:** Horizon dan Log Viewer hanya untuk akun dengan jangkauan data penuh yang memegang permission `View:Horizon` / `View:LogViewer`; unduh dan hapus log butuh `Download:LogViewer` / `Delete:LogViewer`. Jangkauan data penuh hanya dimiliki Superadmin (isinya mencakup semua klien), dan role Superadmin memegang keempat permission itu secara bawaan. Tautannya ada di kaki sidebar panel.
 - **Path:** bisa diubah lewat `HORIZON_PATH` dan `LOG_VIEWER_PATH`. Log Viewer bisa dimatikan dengan `LOG_VIEWER_ENABLED=false`.
 - **Server:** jalankan `php artisan horizon` lewat Supervisor supaya tetap hidup, dan jalankan `php artisan horizon:terminate` setiap deploy supaya Horizon memuat kode baru. Scheduler (`php artisan schedule:run` tiap menit) menyimpan snapshot metrik Horizon setiap lima menit.
 
@@ -138,7 +138,7 @@ Pemasangannya sama dengan dnd-web, gais-web, dan helpdesk-web.
 |---|---|
 | `php artisan employees:import-talenta <file.json>` | Import atau sinkronkan karyawan dari export Talenta. Tambahkan `--dry-run` untuk pratinjau dan `--deactivate-missing` untuk menonaktifkan karyawan yang tidak ada di file. |
 | `php artisan approvals:generate-missing-steps` | Membuat tahap persetujuan untuk pengajuan pending yang tersimpan tanpa tahap. |
-| `php artisan core:sync-permissions` | Mengirim permission Shield ke Core API. |
+| `php artisan core:sync-permissions` | Mengirim permission Shield ke Core API. Permission yang hanya dikelola di sini tidak dikirim dan tidak bisa diberikan atau dicabut Core saat login SSO: Horizon dan Log Viewer, `Impersonate:User`, `*:Role`, `Assign:*`, `ManageAccess:User`, dan `*:Tenant`. |
 
 ## Test
 

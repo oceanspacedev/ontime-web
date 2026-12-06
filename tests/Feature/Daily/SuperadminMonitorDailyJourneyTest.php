@@ -34,6 +34,7 @@ use App\Services\ApprovalFlowService;
 use App\Services\DataAccessService;
 use App\Services\TenantOnboardingService;
 use App\Support\ObservabilityAccess;
+use App\Support\RolePermissions;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -302,6 +303,9 @@ class SuperadminMonitorDailyJourneyTest extends TestCase
 
     public function test_superadmin_membuka_horizon_dan_log_viewer_sementara_pic_tidak(): void
     {
+        // As after migrate or seed: the Superadmin role holds every permission, the observability ones included.
+        RolePermissions::syncDefaults(Role::findByName('Superadmin'));
+
         $this->assertTrue(ObservabilityAccess::allowed($this->superadmin));
         $this->actingAs($this->superadmin)->get('/horizon')->assertOk();
         $this->actingAs($this->superadmin)->get('/log-viewer')->assertOk();

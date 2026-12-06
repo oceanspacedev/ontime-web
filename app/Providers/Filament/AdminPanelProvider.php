@@ -5,7 +5,6 @@ namespace App\Providers\Filament;
 use App\Filament\Widgets\PresensiWidget;
 use App\Filament\Widgets\UserProfileWidget;
 use App\Services\ImpersonationService;
-use App\Support\ObservabilityAccess;
 use App\Support\WasteReport;
 use Apriansyahrs\MekayaTheme\Auth\MekayaLogin;
 use Apriansyahrs\MekayaTheme\MekayaPlugin;
@@ -52,6 +51,11 @@ class AdminPanelProvider extends PanelProvider
                 PanelsRenderHook::BODY_START,
                 fn () => view('filament.hooks.impersonation-banner'),
             )
+            // Tautan Horizon dan Log Viewer di footer sidebar Mekaya (hanya untuk yang berhak, lihat ObservabilityAccess).
+            ->renderHook(
+                PanelsRenderHook::SIDEBAR_FOOTER,
+                fn () => view('filament.observability-sidebar-footer'),
+            )
             ->databaseNotifications()
             ->databaseTransactions()
             ->plugins([
@@ -69,7 +73,6 @@ class AdminPanelProvider extends PanelProvider
                 Dashboard::class,
             ])
             ->navigationItems([
-                ...ObservabilityAccess::filamentNavigationItems(),
                 // Food waste report on CESA for coordinators and F&B crew (see WasteReport).
                 NavigationItem::make('Waste')
                     ->url(config('services.cesa.waste_url'), shouldOpenInNewTab: true)

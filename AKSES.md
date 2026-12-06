@@ -24,7 +24,7 @@ Aturan klien:
 - **Pilihan Badan Usaha atau Divisi** yang milik klien lain diabaikan.
 - **Tanpa klien:** badan usaha atau akun tanpa klien hanya saling melihat sesamanya, tidak pernah data klien mana pun.
 - **Data bersama:** Tingkat Jabatan, Posisi, dan Roles dipakai semua klien, jadi hanya Superadmin yang mengubahnya. Admin dan PIC memilih dari daftar itu.
-- **Horizon dan Log Viewer:** hanya Superadmin, karena menampilkan data semua klien.
+- **Horizon dan Log Viewer:** Horizon dan Log Viewer hanya untuk akun dengan jangkauan data penuh yang memegang permission `View:Horizon` / `View:LogViewer`; unduh dan hapus log butuh `Download:LogViewer` / `Delete:LogViewer`. Jangkauan data penuh hanya dimiliki Superadmin, karena isinya data semua klien. Tautannya ada di kaki sidebar panel.
 - **Dari aplikasi:** PIC dan Admin badan usaha juga mengatur Kebijakan absensi, Lokasi absensi, Badan usaha & divisi, serta Akun & akses dari aplikasi mobile, dengan aturan yang sama persis dengan panel web (`/api/v1/client/*`, lihat API.md 3.13). Alur Persetujuan, Master Shift, dan import/export tetap di web.
 
 ## Role
@@ -44,7 +44,7 @@ Fungsi di atas adalah permission **bawaan** tiap role. Semuanya bisa diubah di h
 
 Yang tetap tidak lewat permission:
 
-- **Superadmin** adalah pemilik platform: lolos semua permission, satu-satunya yang melihat lintas klien (menu Klien, ringkasan platform, Horizon, Log Viewer, Roles, Login sebagai), dan satu-satunya yang mengubah Tingkat Jabatan dan Posisi bersama.
+- **Superadmin** adalah pemilik platform: lolos semua permission, satu-satunya yang melihat lintas klien (menu Klien, ringkasan platform, Horizon, Log Viewer, Roles, Login sebagai; Horizon dan Log Viewer tetap butuh permission-nya, yang dipegang role Superadmin secara bawaan), dan satu-satunya yang mengubah Tingkat Jabatan dan Posisi bersama.
 - **Tahap persetujuan** yang memakai role di Alur Persetujuan tetap dicocokkan dengan role akun.
 - **Akun pekerja baru** otomatis mendapat role Employee, Intern, atau Freelancer sesuai jenisnya.
 
