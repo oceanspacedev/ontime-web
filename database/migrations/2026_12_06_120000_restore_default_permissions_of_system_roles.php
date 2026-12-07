@@ -26,7 +26,8 @@ return new class extends Migration
         $permissionKey = config('permission.column_names.permission_pivot_key') ?? 'permission_id';
 
         // A case-insensitive collation also returns "Assign:BOD" here, so the name is compared in PHP.
-        $strayIds = DB::table($tables['permissions'])->where('name', 'Assign:Bod')->get(['id', 'name'])
+        // Only the panel's guard: a permission of the same name on another guard and its grants stay.
+        $strayIds = DB::table($tables['permissions'])->where('guard_name', 'web')->where('name', 'Assign:Bod')->get(['id', 'name'])
             ->filter(fn (object $permission): bool => $permission->name === 'Assign:Bod')
             ->pluck('id')
             ->all();

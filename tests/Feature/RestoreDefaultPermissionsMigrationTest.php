@@ -88,6 +88,29 @@ class RestoreDefaultPermissionsMigrationTest extends TestCase
         $this->assertContains('Assign:BOD', $admin->permissions()->pluck('name')->all());
     }
 
+    public function test_assign_bod_of_another_guard_and_its_grants_stay(): void
+    {
+        $stray = Permission::create(['name' => 'Assign:Bod', 'guard_name' => 'web']);
+        Role::findByName(SystemRole::Admin->value)->givePermissionTo($stray);
+
+        $apiPermission = Permission::create(['name' => 'Assign:Bod', 'guard_name' => 'api']);
+        $apiRole = Role::create(['name' => 'Integrasi', 'guard_name' => 'api']);
+        $apiRole->givePermissionTo($apiPermission);
+        DB::table('model_has_permissions')->insert([
+            'permission_id' => $apiPermission->id,
+            'model_type' => (new User)->getMorphClass(),
+            'model_id' => User::factory()->create()->id,
+        ]);
+
+        $this->runMigration();
+
+        $this->assertSame(['api'], Permission::query()->get()->filter(fn (Permission $permission): bool => $permission->name === 'Assign:Bod')->pluck('guard_name')->all());
+        $this->assertSame(1, DB::table('role_has_permissions')->where('permission_id', $apiPermission->id)->count());
+        $this->assertSame(1, DB::table('model_has_permissions')->where('permission_id', $apiPermission->id)->count());
+        $this->assertSame(0, DB::table('role_has_permissions')->where('permission_id', $stray->id)->count());
+        $this->assertSame(['Assign:Bod'], $apiRole->permissions()->pluck('name')->all());
+    }
+
     public function test_new_permissions_go_to_the_superadmin_only(): void
     {
         // As on a database that was migrated before these permissions existed.

@@ -16,6 +16,12 @@ class InternExporter extends Exporter
 {
     protected static ?string $model = Intern::class;
 
+    /** A large export must not delay pushes: Horizon works this queue after notifications and default. */
+    public function getJobQueue(): ?string
+    {
+        return 'exports';
+    }
+
     public static function getColumns(): array
     {
         return [

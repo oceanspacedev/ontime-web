@@ -16,10 +16,12 @@ class SyncCorePermissionsCommand extends Command
 
     public function handle(CoreAuthService $coreAuthService): int
     {
-        // Permissions that are managed here only never go to Core (see RolePermissions::managedLocallyOnly()),
-        // nor do leftover rows of names the Roles page no longer offers (RolePermissions::noLongerOffered()).
-        $permissions = Permission::all()
-            ->reject(fn ($p) => RolePermissions::managedLocallyOnly($p->name) || RolePermissions::noLongerOffered($p->name))
+        // Only the catalog shared with Core goes out (RolePermissions::sharedWithCore()), the same names the
+        // SSO callback accepts back: not the permissions managed here only, nor leftover rows under any other name.
+        $shared = RolePermissions::sharedWithCore();
+
+        $permissions = Permission::query()->where('guard_name', 'web')->get()
+            ->filter(fn (Permission $p): bool => in_array($p->name, $shared, true))
             ->values()
             ->map(function ($p) {
                 return [

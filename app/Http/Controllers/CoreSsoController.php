@@ -36,14 +36,14 @@ class CoreSsoController extends Controller
             // Sync user details and auto-link employee
             $user = $userSynchronizer->sync($ssoUser->getRaw());
 
-            // Sync permissions. Core neither grants nor revokes the ones that are managed here only
-            // (see RolePermissions::managedLocallyOnly()): what Core sends of those is dropped and what
-            // the account already holds of them stays. Names the Roles page no longer offers
-            // (RolePermissions::noLongerOffered()) are dropped as well, so Core cannot bring them back.
+            // Sync permissions. Core grants only names of the catalog shared with it
+            // (RolePermissions::sharedWithCore()); any other name is dropped and never created. That leaves
+            // out the ones managed here only (RolePermissions::managedLocallyOnly()), which Core neither
+            // grants nor revokes: what the account already holds of them stays.
             if (isset($ssoUser->user['permissions']) && is_array($ssoUser->user['permissions'])) {
                 $validPermissions = [];
-                foreach ($ssoUser->user['permissions'] as $permissionName) {
-                    if (! is_string($permissionName) || RolePermissions::managedLocallyOnly($permissionName) || RolePermissions::noLongerOffered($permissionName)) {
+                foreach (RolePermissions::sharedWithCore() as $permissionName) {
+                    if (! in_array($permissionName, $ssoUser->user['permissions'], true)) {
                         continue;
                     }
 

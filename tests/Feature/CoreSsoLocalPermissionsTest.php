@@ -36,6 +36,13 @@ class CoreSsoLocalPermissionsTest extends TestCase
     /** Rows an older deploy left behind: the Roles page no longer offers them and no code checks them. */
     private const NO_LONGER_OFFERED = ['Restore:Employee', 'ForceDeleteAny:Company', 'Reorder:Shift', 'Replicate:User', 'Update:Approver', 'DeleteAny:Approver'];
 
+    /** Laravel and policy ability names, gate names, and names no code of this application knows. */
+    private const OUTSIDE_THE_CATALOG = [
+        'viewAny', 'view', 'create', 'update', 'delete', 'restore', 'forceDelete', 'impersonate',
+        'viewHorizon', 'viewLogViewer', 'downloadLogFile', 'deleteLogFile',
+        'CoreOnly:Thing', 'view_any_activity', 'viewany:employee', 'ViewAny:Employee ', '*',
+    ];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -56,13 +63,75 @@ class CoreSsoLocalPermissionsTest extends TestCase
 
     public function test_core_cannot_grant_locally_managed_permissions_at_sign_in(): void
     {
-        $this->signInThroughCore('sso@example.com', ['ViewAny:Employee', 'CoreOnly:Thing', 'Assign:PeranBaru', 'Kelola:Tenant', ...self::LOCAL_ONLY]);
+        $this->signInThroughCore('sso@example.com', ['ViewAny:Employee', 'Assign:PeranBaru', 'Kelola:Tenant', ...self::LOCAL_ONLY]);
 
         $user = User::query()->where('email', 'sso@example.com')->firstOrFail();
 
         $this->assertAuthenticatedAs($user);
-        $this->assertEqualsCanonicalizing(['ViewAny:Employee', 'CoreOnly:Thing'], $user->getDirectPermissions()->pluck('name')->all());
+        $this->assertSame(['ViewAny:Employee'], $user->getDirectPermissions()->pluck('name')->all());
         $this->assertSame([], Permission::query()->whereIn('name', ['Assign:PeranBaru', 'Kelola:Tenant'])->pluck('name')->all(), 'Core does not create them either.');
+    }
+
+    public function test_the_catalog_shared_with_core(): void
+    {
+        $shared = RolePermissions::sharedWithCore();
+
+        $this->assertSame([], array_values(array_diff(self::SHARED, $shared)));
+        $this->assertSame([], array_values(array_intersect(self::LOCAL_ONLY, $shared)));
+        $this->assertSame([], array_values(array_filter($shared, RolePermissions::managedLocallyOnly(...))));
+        $this->assertSame([], array_values(array_diff($shared, RolePermissions::all())));
+        $this->assertSame([], array_values(array_intersect(self::OUTSIDE_THE_CATALOG, $shared)));
+    }
+
+    public function test_core_can_grant_only_names_of_the_shared_catalog_at_sign_in(): void
+    {
+        $this->signInThroughCore('sso@example.com', [...self::SHARED, ...self::OUTSIDE_THE_CATALOG, 42, null, ['ViewAny:Shift']]);
+
+        $user = User::query()->where('email', 'sso@example.com')->firstOrFail();
+
+        $this->assertAuthenticatedAs($user);
+        $this->assertEqualsCanonicalizing(self::SHARED, $user->getDirectPermissions()->pluck('name')->all());
+        $this->assertSame(0, Permission::query()->whereIn('name', self::OUTSIDE_THE_CATALOG)->count(), 'Names outside the catalog are not created.');
+
+        // Spatie answers a policy ability from a permission of the same name before the policy runs.
+        $other = User::factory()->create();
+
+        foreach (['update', 'delete', 'impersonate'] as $ability) {
+            $this->assertFalse($user->can($ability, $other), $ability);
+        }
+
+        foreach (['viewHorizon', 'viewLogViewer', 'deleteLogFile'] as $ability) {
+            $this->assertFalse($user->can($ability), $ability);
+        }
+    }
+
+    public function test_a_leftover_row_outside_the_catalog_is_neither_granted_nor_sent(): void
+    {
+        // Rows created before the catalog was enforced (an older sign-in, or by hand).
+        foreach (self::OUTSIDE_THE_CATALOG as $name) {
+            Permission::findOrCreate($name, 'web');
+        }
+
+        $this->signInThroughCore('sso@example.com', ['ViewAny:Employee', ...self::OUTSIDE_THE_CATALOG]);
+
+        $user = User::query()->where('email', 'sso@example.com')->firstOrFail();
+        $this->assertSame(['ViewAny:Employee'], $user->getDirectPermissions()->pluck('name')->all());
+
+        config(['core.base_url' => 'https://core.test', 'core.service_token' => 'service-token', 'core.system_code' => 'ontime']);
+        Http::preventStrayRequests();
+        Http::fake(['core.test/*' => Http::response(['synced' => 1])]);
+
+        $this->artisan('core:sync-permissions')->assertSuccessful();
+
+        Http::assertSent(function (Request $request): bool {
+            $sent = array_column($request['permissions'], 'permission');
+
+            $this->assertContains('ViewAny:Employee', $sent);
+            $this->assertSame([], array_values(array_intersect(self::OUTSIDE_THE_CATALOG, $sent)));
+            $this->assertSame([], array_values(array_diff($sent, RolePermissions::sharedWithCore())));
+
+            return true;
+        });
     }
 
     public function test_names_the_roles_page_no_longer_offers_are_neither_sent_to_core_nor_taken_from_it(): void

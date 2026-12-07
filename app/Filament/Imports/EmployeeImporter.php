@@ -20,6 +20,12 @@ class EmployeeImporter extends Importer
 
     protected static ?string $model = Employee::class;
 
+    /** A large import must not delay pushes: Horizon works this queue after notifications and default. */
+    public function getJobQueue(): ?string
+    {
+        return 'exports';
+    }
+
     /** @var array<string, string> */
     private const STATUSES = [
         'active' => 'active', 'aktif' => 'active',

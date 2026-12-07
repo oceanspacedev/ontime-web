@@ -129,6 +129,21 @@ final class RolePermissions
     }
 
     /**
+     * The catalog shared with Core SSO: the names core:sync-permissions sends and the only ones Core may
+     * grant at sign-in. Any other name is dropped, so Core cannot create a permission named after a policy
+     * ability or gate ("update", "viewHorizon"), which Spatie would grant before the policy is asked.
+     *
+     * @return list<string>
+     */
+    public static function sharedWithCore(): array
+    {
+        return array_values(array_filter(
+            self::all(),
+            fn (string $name): bool => ! self::managedLocallyOnly($name),
+        ));
+    }
+
+    /**
      * Names the Roles page offered before and no longer does, because no code checks them: the retired
      * actions of every resource, every "…:Tenant", and the CRUD names of Role and Approver that are not
      * in all() ("DeleteAny:Role", every Approver name but VIEW_APPROVERS). Their rows are not deleted by a

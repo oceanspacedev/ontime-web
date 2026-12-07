@@ -23,7 +23,10 @@ class ApprovalRequestedNotification extends Notification implements ShouldQueue
         public string $workerName,
         public int $stepOrder,
         public bool $isNewRequest = false,
-    ) {}
+    ) {
+        // Pushes have their own queue, so a large export on another one does not delay them.
+        $this->onQueue('notifications');
+    }
 
     /**
      * @return list<string>

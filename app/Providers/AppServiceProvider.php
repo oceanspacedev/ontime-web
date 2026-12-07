@@ -157,17 +157,28 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * The application checks these roles by name, so they must not be renamed or deleted from
-     * the Roles page. Gate::before lets Superadmin past any RolePolicy, hence the model events.
+     * The application finds these roles by name and guard, so they must not be renamed, moved to another
+     * guard or deleted from the Roles page. Gate::before lets Superadmin past any RolePolicy, hence the
+     * model events.
      */
     private function protectSystemRoles(): void
     {
         Role::deleting(fn (Role $role): bool => ! SystemRole::isSystemRole($role->name));
 
         Role::updating(function (Role $role): void {
-            if ($role->isDirty('name') && SystemRole::isSystemRole((string) $role->getOriginal('name'))) {
+            if (! SystemRole::isSystemRole((string) $role->getOriginal('name'))) {
+                return;
+            }
+
+            if ($role->isDirty('name')) {
                 throw ValidationException::withMessages([
                     'data.name' => 'Nama role sistem tidak boleh diubah karena dipakai langsung oleh aplikasi.',
+                ]);
+            }
+
+            if ($role->isDirty('guard_name')) {
+                throw ValidationException::withMessages([
+                    'data.guard_name' => 'Guard role sistem tidak boleh diubah karena dipakai langsung oleh aplikasi.',
                 ]);
             }
         });

@@ -98,12 +98,15 @@ final class ObservabilityAccess
     }
 
     /**
-     * Both are needed: the platform owner's unbounded reach, because queue jobs and logs hold every
-     * client's data, and the permission from the Roles page.
+     * All are needed: an account that may still sign in (a session outlives switching the account off; the
+     * routes also refuse it in RefuseDeactivatedAccount, ahead of Gate::before), the platform owner's
+     * unbounded reach, because queue jobs and logs hold every client's data, and the permission from the
+     * Roles page.
      */
     private static function granted(?Authenticatable $user, string $permission): bool
     {
         return $user instanceof User
+            && $user->canSignIn()
             && DataAccessService::hasGlobalAccess($user)
             && $user->checkPermissionTo($permission);
     }

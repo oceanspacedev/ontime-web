@@ -23,7 +23,10 @@ class AttendanceReminderNotification extends Notification implements ShouldQueue
         public string $title,
         public string $body,
         public array $data,
-    ) {}
+    ) {
+        // Pushes have their own queue, so a large export on another one does not delay them.
+        $this->onQueue('notifications');
+    }
 
     /**
      * @return list<string>

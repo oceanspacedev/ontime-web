@@ -296,6 +296,19 @@ class ShieldRoleRulesTest extends TestCase
                 );
             }
 
+            try {
+                // A fresh instance: the refused rename above left its name dirty.
+                Role::findByName($name)->update(['guard_name' => 'api']);
+                $this->fail($name.' must stay on its guard.');
+            } catch (ValidationException $exception) {
+                $this->assertSame(
+                    ['data.guard_name' => ['Guard role sistem tidak boleh diubah karena dipakai langsung oleh aplikasi.']],
+                    $exception->errors(),
+                );
+            }
+
+            $this->assertSame('web', Role::query()->whereKey($role->getKey())->value('guard_name'), $name);
+
             Livewire::test(EditRole::class, ['record' => $role->getKey()])
                 ->callAction(DeleteAction::class)
                 ->assertNotified('Data tidak dapat dihapus');

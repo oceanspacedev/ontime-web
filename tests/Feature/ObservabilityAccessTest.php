@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Enums\DataScope;
+use App\Http\Middleware\RefuseDeactivatedAccount;
 use App\Models\Company;
+use App\Models\Tenant;
 use App\Models\User;
 use App\Support\ObservabilityAccess;
 use App\Support\RolePermissions;
@@ -12,6 +14,7 @@ use BezhanSalleh\FilamentShield\Resources\Roles\Pages\EditRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Livewire;
+use Opcodes\LogViewer\Http\Middleware\AuthorizeLogViewer;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
@@ -25,6 +28,11 @@ class ObservabilityAccessTest extends TestCase
     use RefreshDatabase;
 
     private const PERMISSIONS = ['View:Horizon', 'View:LogViewer', 'Download:LogViewer', 'Delete:LogViewer'];
+
+    /** The page and one API route of each tool. Only routes that answer without Redis are listed. */
+    private const UI_AND_API_ROUTES = ['/horizon', '/log-viewer', '/log-viewer/api/folders', '/log-viewer/api/files'];
+
+    private const HORIZON_API_ROUTES = ['/horizon/api/stats', '/horizon/api/jobs/pending', '/horizon/api/masters'];
 
     protected function setUp(): void
     {
@@ -165,6 +173,56 @@ class ObservabilityAccessTest extends TestCase
         $role->syncPermissions(['View:LogViewer', 'Delete:LogViewer']);
         $this->assertFalse(ObservabilityAccess::canDownloadLogs($superadmin->fresh()));
         $this->assertTrue(ObservabilityAccess::canDeleteLogs($superadmin->fresh()));
+    }
+
+    public function test_both_tools_check_the_account_before_their_own_authorization(): void
+    {
+        $this->assertSame(['web', RefuseDeactivatedAccount::class], config('horizon.middleware'));
+
+        foreach (['middleware', 'api_middleware'] as $key) {
+            $this->assertSame(['web', RefuseDeactivatedAccount::class, AuthorizeLogViewer::class], config("log-viewer.{$key}"), $key);
+        }
+    }
+
+    public function test_a_session_of_an_account_switched_off_after_login_is_refused_everywhere(): void
+    {
+        $superadmin = $this->makeUser('Superadmin');
+
+        foreach (self::UI_AND_API_ROUTES as $route) {
+            $this->actingAs($superadmin)->get($route, ['Accept' => 'application/json'])->assertOk();
+        }
+
+        // The session stays; the next request loads the account as it now is.
+        User::query()->whereKey($superadmin->id)->update(['is_active' => false]);
+        $switchedOff = $superadmin->fresh();
+
+        $this->assertTrue($switchedOff->isPlatformAdmin());
+        $this->assertTrue(Gate::forUser($switchedOff)->allows('anything-at-all'), 'Gate::before still lets the Superadmin role through.');
+        $this->assertFalse(ObservabilityAccess::allowed($switchedOff));
+        $this->assertFalse(ObservabilityAccess::canDownloadLogs($switchedOff));
+        $this->assertFalse(ObservabilityAccess::canDeleteLogs($switchedOff));
+
+        foreach ([...self::UI_AND_API_ROUTES, ...self::HORIZON_API_ROUTES] as $route) {
+            $this->actingAs($switchedOff)->get($route, ['Accept' => 'application/json'])->assertForbidden();
+        }
+
+        $this->actingAs($switchedOff)->delete('/log-viewer/api/files/laravel.log', [], ['Accept' => 'application/json'])->assertForbidden();
+        $this->actingAs($switchedOff)->post('/horizon/api/jobs/retry/1', [], ['Accept' => 'application/json'])->assertForbidden();
+    }
+
+    public function test_a_session_of_an_account_whose_klien_was_switched_off_is_refused(): void
+    {
+        $tenant = Tenant::create(['name' => 'Klien Lama', 'code' => 'LAMA', 'is_active' => true]);
+        $account = $this->makeUser('Superadmin');
+        User::query()->whereKey($account->id)->update(['tenant_id' => $tenant->id]);
+
+        $this->actingAs($account->fresh())->get('/log-viewer')->assertOk();
+
+        $tenant->update(['is_active' => false]);
+
+        foreach ([...self::UI_AND_API_ROUTES, ...self::HORIZON_API_ROUTES] as $route) {
+            $this->actingAs($account->fresh())->get($route, ['Accept' => 'application/json'])->assertForbidden();
+        }
     }
 
     public function test_the_log_viewer_api_answers_from_any_host_through_the_web_session(): void

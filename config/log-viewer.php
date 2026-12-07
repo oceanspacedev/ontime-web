@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\RefuseDeactivatedAccount;
 use Opcodes\LogViewer\Enums\SortingMethod;
 use Opcodes\LogViewer\Enums\SortingOrder;
 use Opcodes\LogViewer\Enums\Theme;
@@ -29,6 +30,7 @@ return [
 
     'middleware' => [
         'web',
+        RefuseDeactivatedAccount::class,
         AuthorizeLogViewer::class,
     ],
 
@@ -41,6 +43,7 @@ return [
     */
     'api_middleware' => [
         'web',
+        RefuseDeactivatedAccount::class,
         AuthorizeLogViewer::class,
     ],
 
