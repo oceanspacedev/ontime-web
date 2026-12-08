@@ -4,7 +4,6 @@ use App\Filament\Auth\Pages\EmailLogin;
 use App\Filament\Auth\Pages\PhoneLogin;
 use App\Http\Controllers\AppEmailLoginController;
 use App\Http\Controllers\AttendancePhotoController;
-use App\Http\Controllers\CoreSsoController;
 use App\Http\Controllers\GoogleMapsCheckController;
 use App\Http\Controllers\PanduanVideoController;
 use App\Http\Controllers\TeamRecapDownloadController;
@@ -45,9 +44,6 @@ Route::get('email-login/link/{token}', EmailLogin::class)
 Route::get('app/email-login/{token}', AppEmailLoginController::class)
     ->where('token', '[A-Za-z0-9]{64}')
     ->name('app-login.link');
-
-Route::get('/auth/redirect', [CoreSsoController::class, 'redirect'])->name('sso.redirect');
-Route::get('/auth/callback', [CoreSsoController::class, 'callback'])->name('sso.callback');
 
 // Selfies for the panel's "Presensi Mandiri": the controller requires the panel (web guard) login and
 // answers with an upload token instead of the storage path (see App\Support\SelfieUploadToken).

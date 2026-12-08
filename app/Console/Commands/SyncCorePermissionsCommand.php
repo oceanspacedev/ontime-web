@@ -16,8 +16,8 @@ class SyncCorePermissionsCommand extends Command
 
     public function handle(CoreAuthService $coreAuthService): int
     {
-        // Only the catalog shared with Core goes out (RolePermissions::sharedWithCore()), the same names the
-        // SSO callback accepts back: not the permissions managed here only, nor leftover rows under any other name.
+        // Only the catalog shared with Core goes out (RolePermissions::sharedWithCore()): not the permissions
+        // managed here only, nor leftover rows under any other name.
         $shared = RolePermissions::sharedWithCore();
 
         $permissions = Permission::query()->where('guard_name', 'web')->get()

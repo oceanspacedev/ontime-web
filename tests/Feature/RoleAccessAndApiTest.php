@@ -14,7 +14,6 @@ use App\Models\JobLevel;
 use App\Models\JobTitle;
 use App\Models\LeaveRequest;
 use App\Models\User;
-use App\Services\Core\CoreUserSynchronizer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
@@ -108,32 +107,6 @@ class RoleAccessAndApiTest extends TestCase
         Sanctum::actingAs($user);
 
         $this->getJson('/api/v1/leave-requests')->assertOk()->assertJsonCount(2, 'data');
-    }
-
-    public function test_sso_redirect_without_configuration_returns_to_login(): void
-    {
-        config(['services.core.client_id' => null, 'services.core.client_secret' => null, 'services.core.redirect' => null]);
-
-        $this->get('/auth/redirect')->assertRedirect('/admin/login');
-    }
-
-    public function test_sso_sync_links_an_unlinked_employee_and_grants_the_employee_role(): void
-    {
-        $employee = Employee::create([
-            'company_id' => $this->company->id,
-            'division_id' => $this->division->id,
-            'job_level_id' => JobLevel::firstOrCreate(['name' => 'Staff'], ['level_order' => 1])->id,
-            'job_title_id' => JobTitle::firstOrCreate(['name' => 'Staff Umum'])->id,
-            'nip' => 'AKS-SSO',
-            'full_name' => 'Karyawan SSO',
-            'email' => 'sso@example.com',
-            'status' => 'active',
-        ]);
-
-        $user = app(CoreUserSynchronizer::class)->sync(['email' => 'sso@example.com', 'name' => 'Karyawan SSO']);
-
-        $this->assertSame($user->id, $employee->fresh()->user_id);
-        $this->assertTrue($user->hasRole('Employee'));
     }
 
     private function makeEmployeeUser(string $role): User

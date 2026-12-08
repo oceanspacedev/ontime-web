@@ -8,10 +8,9 @@
 
     $hasWhatsAppLogin = WhatsAppOtpService::isConfigured();
     $hasEmailLogin = EmailOtpService::isConfigured();
-    $hasSsoLogin = filled(config('services.core.client_id')) && filled(config('services.core.client_secret')) && filled(config('services.core.redirect'));
 @endphp
 
-@if ($hasWhatsAppLogin || $hasEmailLogin || $hasSsoLogin)
+@if ($hasWhatsAppLogin || $hasEmailLogin)
     <div class="space-y-6">
         <div class="relative flex items-center justify-center">
             <div class="flex-grow border-t border-gray-200 dark:border-gray-700/80"></div>
@@ -60,25 +59,5 @@
                 </x-filament::button>
             @endif
         </div>
-
-        @if ($hasSsoLogin)
-            <x-filament::button
-                tag="a"
-                href="{{ route('sso.redirect') }}"
-                color="gray"
-                :outlined="true"
-                class="w-full"
-            >
-                <span class="flex min-w-0 items-center justify-center gap-2">
-                    {{
-                        generate_icon_html(
-                            Heroicon::BuildingOffice2,
-                            attributes: (new ComponentAttributeBag)->class(['size-5 shrink-0']),
-                        )
-                    }}
-                    <span class="truncate font-semibold text-gray-900 dark:text-white">Akun Core (SSO)</span>
-                </span>
-            </x-filament::button>
-        @endif
     </div>
 @endif

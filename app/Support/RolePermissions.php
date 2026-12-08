@@ -116,8 +116,8 @@ final class RolePermissions
     }
 
     /**
-     * Permissions that only this application hands out: Core SSO neither receives their names nor may
-     * grant or revoke them (observability, impersonation, roles, role assignment, Akses Data, Klien).
+     * Permissions that only this application hands out: core:sync-permissions never sends their
+     * names to Core (observability, impersonation, roles, role assignment, Akses Data, Klien).
      */
     public static function managedLocallyOnly(string $name): bool
     {
@@ -129,9 +129,8 @@ final class RolePermissions
     }
 
     /**
-     * The catalog shared with Core SSO: the names core:sync-permissions sends and the only ones Core may
-     * grant at sign-in. Any other name is dropped, so Core cannot create a permission named after a policy
-     * ability or gate ("update", "viewHorizon"), which Spatie would grant before the policy is asked.
+     * The catalog shared with Core: the names core:sync-permissions sends. Names managed here only and
+     * names no code knows are left out.
      *
      * @return list<string>
      */

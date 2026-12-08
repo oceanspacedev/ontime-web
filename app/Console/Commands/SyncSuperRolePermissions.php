@@ -12,7 +12,7 @@ use Spatie\Permission\PermissionRegistrar;
 
 /**
  * The Superadmin role holds every permission, so the Roles page shows what the role can really do and
- * checks that do not go through Gate::before (the role's own permission list, Core SSO, the mobile app)
+ * checks that do not go through Gate::before (the role's own permission list, the mobile app)
  * agree with it. Creates the permissions the application knows (RolePermissions::all()) and gives the
  * role every permission of its guard. Safe to run again; no other role is touched, nothing is detached
  * and no policy is generated.

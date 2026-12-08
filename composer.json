@@ -16,7 +16,6 @@
         "laravel/framework": "^13.8",
         "laravel/horizon": "^5.34",
         "laravel/sanctum": "^4.0",
-        "laravel/socialite": "^5.29",
         "laravel/tinker": "^3.0",
         "league/flysystem-aws-s3-v3": "^3.35",
         "livewire/livewire": "^4.0",

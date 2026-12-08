@@ -5,7 +5,6 @@ namespace App\Providers;
 use App\Enums\SystemRole;
 use App\Filament\Resources\ApprovalFlows\ApprovalFlowResource;
 use App\Models\User;
-use App\Services\Core\CoreSsoProvider;
 use App\Services\Face\BasicFaceVerifier;
 use App\Services\Face\CompreFaceVerifier;
 use App\Services\Face\FaceVerifier;
@@ -32,7 +31,6 @@ use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
-use Laravel\Socialite\Facades\Socialite;
 use Spatie\Permission\Models\Role;
 use STS\FilamentImpersonate\Events\EnterImpersonation;
 use STS\FilamentImpersonate\Events\LeaveImpersonation;
@@ -94,14 +92,6 @@ class AppServiceProvider extends ServiceProvider
                 User::rememberVerifiedPassword($event->user);
             }
         });
-
-        if (class_exists(Socialite::class)) {
-            Socialite::extend('core', function ($app) {
-                $config = $app['config']['services.core'] ?? [];
-
-                return Socialite::buildProvider(CoreSsoProvider::class, $config);
-            });
-        }
 
         $this->protectSystemRoles();
         $this->logImpersonation();
