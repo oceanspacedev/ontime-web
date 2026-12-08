@@ -59,6 +59,20 @@ class InternImporter extends Importer
                 ->ignoreBlankState()
                 ->example('SMK Wikrama Bogor'),
 
+            ImportColumn::make('major')
+                ->label('Jurusan')
+                ->rules(['nullable', 'max:255'])
+                ->guess(['jurusan', 'major', 'program studi', 'prodi'])
+                ->ignoreBlankState()
+                ->example('Rekayasa Perangkat Lunak (RPL)'),
+
+            ImportColumn::make('position')
+                ->label('Posisi')
+                ->rules(['nullable', 'max:255'])
+                ->guess(['posisi', 'position', 'jabatan'])
+                ->ignoreBlankState()
+                ->example('IT Support'),
+
             ImportColumn::make('company')
                 ->label('Badan Usaha')
                 ->requiredMapping()

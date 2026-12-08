@@ -27,6 +27,8 @@ class Tenant extends Model
         'contact_name',
         'contact_email',
         'contact_phone',
+        'intern_certificate_blank',
+        'intern_certificate_name',
         'is_active',
     ];
 

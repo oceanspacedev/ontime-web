@@ -28,6 +28,8 @@ class InternExporter extends Exporter
             ExportColumn::make('nis')->label('NIS'),
             ExportColumn::make('full_name')->label('Nama Lengkap'),
             ExportColumn::make('institution')->label('Institusi'),
+            ExportColumn::make('major')->label('Jurusan'),
+            ExportColumn::make('position')->label('Posisi'),
             ExportColumn::make('company.name')->label('Badan Usaha'),
             ExportColumn::make('division')->label('Divisi')->state(fn (Intern $record): ?string => $record->division?->pathName()),
             ExportColumn::make('mentor.nip')->label('Mentor (NIP)'),

@@ -36,7 +36,7 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login(MekayaLogin::class)
-            // WhatsApp OTP, email OTP / magic link and Core SSO below the password form, as in gais-web.
+            // WhatsApp OTP and email OTP / magic link below the password form, as in gais-web.
             ->renderHook(
                 PanelsRenderHook::AUTH_LOGIN_FORM_AFTER,
                 fn () => view('auth.login-extra'),
@@ -73,6 +73,9 @@ class AdminPanelProvider extends PanelProvider
                         'sm' => 2,
                     ]),
             ])
+            // The Mekaya theme plus this panel's own views and the appshell rules shared with gais-web. After the
+            // plugin, which points the panel at the package's bare theme.
+            ->viteTheme('resources/css/filament/admin/theme.css')
             ->registration(false)
             // Tailwind red (500 = #FB2C36) matches the mobile app's brand red, #F22929 in mobile/src/theme.ts.
             ->colors([

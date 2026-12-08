@@ -10,6 +10,8 @@ use App\Filament\Resources\InternResource\Pages;
 use App\Filament\Resources\ShiftSchedules\ShiftScheduleResource;
 use App\Models\Employee;
 use App\Models\Intern;
+use App\Models\User;
+use App\Services\InternCertificate;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
@@ -19,6 +21,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
@@ -31,7 +34,9 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\Rules\Unique;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use UnitEnum;
 
 class InternResource extends Resource
@@ -41,6 +46,28 @@ class InternResource extends Resource
     use ScopesToManagedCompanies;
 
     protected static ?string $model = Intern::class;
+
+    /**
+     * Common fields of study offered while typing "Jurusan"; any other value is accepted.
+     *
+     * @var list<string>
+     */
+    private const MAJOR_SUGGESTIONS = [
+        'Rekayasa Perangkat Lunak (RPL)',
+        'Teknik Komputer dan Jaringan (TKJ)',
+        'Desain Komunikasi Visual (DKV)',
+        'Multimedia',
+        'Akuntansi',
+        'Manajemen Perkantoran',
+        'Bisnis Daring dan Pemasaran',
+        'IPA',
+        'IPS',
+        'Sistem Informasi',
+        'Teknik Informatika',
+        'Ilmu Komputer',
+        'Manajemen',
+        'Ilmu Komunikasi',
+    ];
 
     protected static ?string $modelLabel = 'Magang';
 
@@ -119,6 +146,18 @@ class InternResource extends Resource
                                     TextInput::make('institution')
                                         ->label('Asal Sekolah / Kampus')
                                         ->required()
+                                        ->maxLength(255),
+
+                                    TextInput::make('major')
+                                        ->label('Jurusan')
+                                        ->placeholder('Contoh: RPL, Akuntansi, Sistem Informasi, IPA')
+                                        ->datalist(static::MAJOR_SUGGESTIONS)
+                                        ->maxLength(255),
+
+                                    TextInput::make('position')
+                                        ->label('Posisi')
+                                        ->placeholder('Contoh: IT Support')
+                                        ->helperText('Tercetak di sertifikat magang. Tanpa posisi, sertifikat tidak bisa diunduh.')
                                         ->maxLength(255)
                                         ->columnSpanFull(),
                                 ]),
@@ -260,6 +299,17 @@ class InternResource extends Resource
                     ->searchable()
                     ->sortable(),
 
+                TextColumn::make('major')
+                    ->label('Jurusan')
+                    ->searchable()
+                    ->sortable()
+                    ->placeholder('-'),
+
+                TextColumn::make('position')
+                    ->label('Posisi')
+                    ->searchable()
+                    ->placeholder('-'),
+
                 TextColumn::make('company.name')
                     ->label('Perusahaan')
                     ->sortable()
@@ -361,6 +411,44 @@ class InternResource extends Resource
                     ->modalCancelActionLabel('Tutup')
                     ->modalContent(fn (Intern $record) => view('filament.modals.print-intern', ['record' => $record])),
 
+                Action::make('unduhSertifikat')
+                    ->label('Sertifikat')
+                    ->icon('heroicon-o-trophy')
+                    ->color('gray')
+                    ->tooltip('Unduh sertifikat magang (PDF)')
+                    ->visible(fn (Intern $record): bool => $record->status === 'completed')
+                    ->modalHidden(fn (Intern $record): bool => static::certificateQuestions($record) === [])
+                    ->modalHeading(fn (Intern $record): string => "Lengkapi Sertifikat {$record->full_name}")
+                    ->modalDescription('Data berikut belum ada. Isi sekali di sini, tersimpan, lalu sertifikat langsung terunduh.')
+                    ->modalSubmitActionLabel('Simpan & Unduh')
+                    ->schema(fn (Intern $record): array => static::certificateQuestions($record))
+                    ->action(function (Intern $record, array $data, InternCertificate $certificate): ?StreamedResponse {
+                        if ($internData = array_filter(Arr::only($data, ['position', 'start_date', 'end_date']))) {
+                            $record->update($internData);
+                        }
+
+                        if (filled($data['intern_certificate_blank'] ?? null) && static::canSetCertificateBlank($record)) {
+                            $record->company->tenant->update(['intern_certificate_blank' => $data['intern_certificate_blank']]);
+                        }
+
+                        if ($missing = $certificate->missingFor($record)) {
+                            Notification::make()
+                                ->title('Sertifikat belum bisa dibuat')
+                                ->body(static::certificateBlockedReason($record, $missing))
+                                ->warning()
+                                ->persistent()
+                                ->send();
+
+                            return null;
+                        }
+
+                        $pdf = $certificate->render($record);
+
+                        return response()->streamDownload(function () use ($pdf): void {
+                            echo $pdf;
+                        }, $certificate->fileName($record), ['Content-Type' => 'application/pdf']);
+                    }),
+
                 EditAction::make(),
                 static::workerDeleteAction(),
             ])
@@ -369,6 +457,79 @@ class InternResource extends Resource
                     static::workerDeleteBulkAction(),
                 ]),
             ]);
+    }
+
+    /**
+     * What the "Sertifikat" action asks for before it can make the certificate: only what is missing, and
+     * only what this user may fill in. Nothing to ask means the click downloads (or explains) right away.
+     *
+     * @return list<Component>
+     */
+    protected static function certificateQuestions(Intern $record): array
+    {
+        $certificate = app(InternCertificate::class);
+        $needsBlank = ! $certificate->hasBlankFor($record);
+
+        // A blank only someone else can upload: asking for the rest would still end without a certificate.
+        if (! static::canEdit($record) || ($needsBlank && ! static::canSetCertificateBlank($record))) {
+            return [];
+        }
+
+        return array_values(array_filter([
+            blank($record->position) ? TextInput::make('position')
+                ->label('Posisi')
+                ->placeholder('Contoh: IT Support')
+                ->helperText('Magang sebagai apa; tercetak di sertifikat.')
+                ->required()
+                ->maxLength(255) : null,
+
+            $record->start_date === null ? DatePicker::make('start_date')
+                ->label('Mulai')
+                ->native(false)
+                ->required() : null,
+
+            $record->end_date === null ? DatePicker::make('end_date')
+                ->label('Selesai')
+                ->native(false)
+                ->required()
+                ->minDate(fn (Get $get): mixed => $get('start_date') ?: $record->start_date) : null,
+
+            $needsBlank ? TenantResource::certificateBlankField()
+                ->label("Blanko Sertifikat {$record->company->tenant->name}")
+                ->required() : null,
+        ]));
+    }
+
+    /**
+     * The blank belongs to the Klien: the platform owner and that Klien's own PIC may set it.
+     */
+    protected static function canSetCertificateBlank(Intern $record): bool
+    {
+        $user = auth()->user();
+        $tenant = $record->company?->tenant;
+
+        if (! $user instanceof User || $tenant === null) {
+            return false;
+        }
+
+        return $user->isPlatformAdmin() || ($user->isTenantOwner() && (int) $user->tenant_id === (int) $tenant->getKey());
+    }
+
+    /**
+     * Why there is no certificate yet, and who can fix it.
+     *
+     * @param  list<string>  $missing
+     */
+    protected static function certificateBlockedReason(Intern $record, array $missing): string
+    {
+        $reason = 'Belum ada: '.implode(', ', $missing).'.';
+
+        if (! app(InternCertificate::class)->hasBlankFor($record) && ! static::canSetCertificateBlank($record)) {
+            $tenant = $record->company?->tenant?->name ?? 'klien ini';
+            $reason .= " Blanko sertifikat {$tenant} diunggah oleh PIC klien atau Superadmin.";
+        }
+
+        return $reason;
     }
 
     public static function getPages(): array

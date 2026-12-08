@@ -4,17 +4,20 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\TenantResource\Pages;
 use App\Models\Tenant;
+use App\Services\InternCertificate;
 use App\Services\TenantOnboardingService;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -22,6 +25,7 @@ use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
+use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 use UnitEnum;
 
@@ -108,6 +112,17 @@ class TenantResource extends Resource
                         ]),
                     ]),
 
+                Section::make('Sertifikat Magang')
+                    ->description('Blanko master sertifikat magang klien ini: bingkai, logo, dan judul tanpa isi. Nama, posisi, dan periode ditulis otomatis dari data magang.')
+                    ->schema([
+                        TextInput::make('intern_certificate_name')
+                            ->label('Nama di Sertifikat')
+                            ->placeholder(fn (Get $get): string => (string) ($get('name') ?: 'Sama dengan Nama Klien'))
+                            ->helperText('Tercetak setelah kata "at". Kosongkan untuk memakai Nama Klien; isi bila sertifikat terbit atas nama lain, misal nama grup.')
+                            ->maxLength(255),
+                        static::certificateBlankField(),
+                    ]),
+
                 Section::make('Akun PIC')
                     ->description('PIC mengatur sendiri badan usaha, divisi, lokasi, mode absensi, shift, alur persetujuan, dan akun untuk kliennya. Data login dikirim lewat WhatsApp.')
                     ->visibleOn('create')
@@ -115,6 +130,24 @@ class TenantResource extends Resource
                         Grid::make(2)->schema(static::picFields()),
                     ]),
             ]);
+    }
+
+    /**
+     * Upload of a Klien's certificate blank, shared with the "Sertifikat" action of Data Magang, which asks
+     * for it when the Klien has none yet.
+     */
+    public static function certificateBlankField(): FileUpload
+    {
+        return FileUpload::make('intern_certificate_blank')
+            ->label('Blanko Sertifikat')
+            ->image()
+            ->disk(config('filesystems.default'))
+            ->directory('certificate-blanks')
+            ->acceptedFileTypes(['image/png', 'image/jpeg'])
+            ->maxSize(8 * 1024)
+            ->rules([Rule::dimensions()->ratio(InternCertificate::BLANK_WIDTH / InternCertificate::BLANK_HEIGHT)->minWidth(InternCertificate::BLANK_WIDTH)])
+            ->validationMessages(['dimensions' => 'Blanko harus mendatar dengan perbandingan 3:2 dan lebar minimal '.InternCertificate::BLANK_WIDTH.' piksel (misal 1536 x 1024).'])
+            ->helperText('PNG atau JPG mendatar 3:2, minimal 1536 x 1024 piksel. Kosongkan bagian tengah di bawah judul untuk isi sertifikat. Tanpa blanko, sertifikat magang klien ini tidak bisa diunduh.');
     }
 
     /**
