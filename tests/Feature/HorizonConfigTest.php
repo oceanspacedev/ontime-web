@@ -2,10 +2,20 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Foundation\DevCommands;
 use Tests\TestCase;
 
 class HorizonConfigTest extends TestCase
 {
+    public function test_composer_run_dev_starts_horizon_instead_of_the_plain_queue_listener(): void
+    {
+        // `composer run dev` runs `php artisan dev`, and Horizon registers itself as one of its processes.
+        $commands = array_column(DevCommands::commands(), 'command', 'name');
+
+        $this->assertSame('php artisan horizon', $commands['horizon'] ?? null);
+        $this->assertArrayNotHasKey('queue', $commands);
+    }
+
     public function test_the_master_process_has_room_to_boot(): void
     {
         $this->assertGreaterThanOrEqual(128, config('horizon.memory_limit'));

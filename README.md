@@ -464,7 +464,7 @@ Semua kunci di bawah ini boleh dikosongkan di lokal.
    composer run dev
    ```
 
-Panel admin ada di `/admin`. Import dan ekspor CSV atau Excel berjalan di antrean Redis yang diproses Horizon. Perintah `composer run dev` sudah menjalankan Horizon.
+Panel admin ada di `/admin`. Import dan ekspor CSV atau Excel berjalan di antrean Redis yang diproses Horizon. Perintah `composer run dev` sudah menjalankan Horizon. Perintah ini memanggil `php artisan dev`, yang di macOS dan Linux butuh Node.js 22.13+ (`@laravel/multiplex`).
 
 Dengan `php artisan serve` bawaan, alamatnya:
 

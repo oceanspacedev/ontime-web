@@ -1,3 +1,4 @@
+# Bagian bersama: sama di dnd-web, gais-web, helpdesk-web, lms-web dan ontime-web (kerangka Laravel 13).
 *.log
 .DS_Store
 .env
@@ -12,8 +13,6 @@
 /.phpunit.cache
 /.vscode
 /.zed
-/.agents
-/.claude
 /auth.json
 /node_modules
 /public/build
@@ -28,9 +27,12 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 
+# Khusus ontime-web.
+/.agents
+/.claude
+
 # Documentation & Screenshots
 /Panduan_Penggunaan_OnTime.html
 /Panduan_Penggunaan_OnTime.pdf
 /screenshots/
 /scratch/
-

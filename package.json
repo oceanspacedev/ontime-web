@@ -1,6 +1,5 @@
 {
     "$schema": "https://www.schemastore.org/package.json",
-    "name": "filament-ontime",
     "private": true,
     "type": "module",
     "scripts": {
@@ -13,5 +12,8 @@
         "laravel-vite-plugin": "^3.2.1",
         "tailwindcss": "^4.3.5",
         "vite": "^8.4.1"
+    },
+    "optionalDependencies": {
+        "@laravel/multiplex": "^0.4.1"
     }
 }

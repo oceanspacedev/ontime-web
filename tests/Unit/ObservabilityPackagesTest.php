@@ -37,6 +37,7 @@ class ObservabilityPackagesTest extends TestCase
         $this->assertStringContainsString('ObservabilityAccess::canViewHorizon(', (string) file_get_contents($root.'/app/Providers/HorizonServiceProvider.php'));
         $this->assertStringContainsString('horizon:snapshot', (string) file_get_contents($root.'/routes/console.php'));
         $this->assertStringContainsString("'queue' => ['notifications', 'default', 'exports']", (string) file_get_contents($root.'/config/horizon.php'));
-        $this->assertStringContainsString('php artisan horizon', (string) file_get_contents($root.'/composer.json'));
+        // `composer run dev` runs `php artisan dev`; HorizonConfigTest checks that Horizon is one of its processes.
+        $this->assertStringContainsString('@php artisan dev', (string) file_get_contents($root.'/composer.json'));
     }
 }
