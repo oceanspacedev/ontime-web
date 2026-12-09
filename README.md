@@ -9,26 +9,32 @@ Aplikasi presensi dan pengajuan karyawan untuk banyak badan usaha. Panel admin d
 - **Presensi:** delapan mode per badan usaha dari GPS (geofence dan deteksi lokasi palsu) dan verifikasi selfie (tanpa foto, foto, foto + wajah, atau liveness gerak kepala + wajah). Aturannya sama di aplikasi mobile dan panel web. Absen di luar geofence, lokasi palsu, atau wajah tidak cocok bisa dialihkan ke alur persetujuan.
 - **Jadwal dan shift:** master shift per badan usaha, shift default per pekerja, dan jadwal massal per tanggal.
 - **Pengajuan:** cuti dan izin dengan kuota tahunan, lembur dengan durasi aktual, koreksi absensi, dan pengunduran diri.
-- **Persetujuan bertingkat:** tahap diatur per badan usaha dan jenis pengajuan, dengan notifikasi di panel untuk penyetuju.
+- **Persetujuan bertingkat:** tahap diatur per badan usaha dan jenis pengajuan, bisa ditimpa per divisi, dengan notifikasi di panel untuk penyetuju.
 - **Akses data ala ERP:** role menentukan apa yang boleh dilakukan, Akses Data menentukan data siapa. Lihat [AKSES.md](AKSES.md).
 - **Laporan:** laporan absensi dengan ekspor Excel, kalender cuti tim, dan surat yang bisa dicetak.
 - **Import dan ekspor:** CSV atau Excel untuk karyawan, magang, dan freelancer, serta import JSON dari Talenta.
 
-## Teknologi
+## Tech stack
 
-| Komponen | Versi |
+| Komponen | Teknologi |
 |---|---|
-| PHP | 8.4 |
-| Laravel | 13 |
-| Filament | 5, dengan tema Mekaya |
-| Livewire | 4 |
-| Role dan permission | Spatie Permission dan Filament Shield |
-| API | Laravel Sanctum |
-| Antrean | Redis dengan Laravel Horizon |
-| Log | Log Viewer (opcodesio/log-viewer) |
-| Test | PHPUnit 12 |
+| Backend | PHP 8.3+ (`^8.3`), Laravel 13 |
+| Admin UI | Filament 5, Livewire 4, Mekaya Theme (`kungfufafa/mekaya-theme`) |
+| Plugin panel | Filament Shield, Impersonate |
+| Frontend build | Vite 8, Tailwind CSS 4 |
+| Database | SQLite (default `.env.example`) atau MySQL; SQLite in-memory untuk test |
+| Authorization | Filament Shield 4, Spatie Permission 8 |
+| API auth | Laravel Sanctum 4 |
+| Import/export | Laravel Excel 4 |
+| Aplikasi mobile | Expo 58, React Native 0.88 (folder `mobile/`) |
+| Queue | Laravel Horizon 5 (`php artisan horizon`, `QUEUE_CONNECTION=redis`) |
+| Observability | Horizon di `/horizon`, [opcodesio/log-viewer](https://github.com/opcodesio/log-viewer) di `/log-viewer` |
+| Test | PHPUnit 12 / `php artisan test` |
+| Formatter | Laravel Pint |
 
 ## Menjalankan di lokal
+
+Butuh PHP 8.3 atau lebih baru (`composer.json` menulis `^8.3`), Composer 2, Node.js 20.19+ atau 22.12+ (Vite 8), dan Redis. Extension PHP: `curl`, `dom`, `fileinfo`, `gd`, `iconv`, `intl`, `mbstring`, `openssl`, `pcntl`, `pdo_sqlite` (atau `pdo_mysql`), `posix`, `simplexml`, `xml`, `xmlreader`, `xmlwriter`, `zip`, dan `zlib`. `pcntl` dan `posix` diminta Laravel Horizon, dan `redis` (phpredis) dibutuhkan untuk koneksi Redis.
 
 1. Pasang dependensi.
 
@@ -74,7 +80,7 @@ Data demo dibuat oleh `database/seeders/DatabaseSeeder.php`. Akun dan password d
 
 ## Aplikasi mobile
 
-Aplikasi untuk pekerja ada di folder `mobile/`, dibangun dengan Expo (React Native) dan memakai REST API v1 di atas. Fiturnya mengikuti matriks halaman per role di [API.md](API.md): presensi dengan selfie dan GPS, foto master wajah, riwayat, pengajuan cuti, lembur, koreksi, dan resign, inbox persetujuan untuk Approver, BOD, Admin, dan Superadmin, serta kalender cuti tim.
+Aplikasi untuk pekerja ada di folder `mobile/`, dibangun dengan Expo (React Native) dan memakai REST API v1 di atas. Fiturnya mengikuti matriks halaman per role di [API.md](API.md): presensi dengan selfie dan GPS, foto master wajah, riwayat, pengajuan cuti, lembur, koreksi, dan resign, inbox persetujuan untuk Approver, BOD, Admin, Koordinator, dan Superadmin, serta kalender cuti tim.
 
 1. Pasang dependensi.
 
@@ -82,7 +88,7 @@ Aplikasi untuk pekerja ada di folder `mobile/`, dibangun dengan Expo (React Nati
    cd mobile && npm install
    ```
 
-2. Atur alamat API bawaan di `mobile/.env` (salin dari `mobile/.env.example`). Alamat ini juga bisa diganti dari layar login atau Profil di dalam aplikasi.
+2. Atur alamat API di `mobile/.env` (salin dari `mobile/.env.example`, kunci `EXPO_PUBLIC_API_URL`). Alamat ini ditanam saat bundle dibuat dan tidak bisa diganti dari dalam aplikasi. Build selain produksi tanpa alamat ini menolak terhubung dan menampilkan pesannya di layar login.
 
 3. Jalankan di simulator atau Expo Go.
 
@@ -112,10 +118,10 @@ Semua kunci di bawah ini boleh dikosongkan di lokal.
 Halaman login sama dengan aplikasi lain di grup (gais-web, dnd-web, helpdesk-web):
 
 - **Email dan password** selalu tersedia.
-- **WhatsApp:** kode OTP dikirim ke nomor HP yang tercatat di akun atau data pekerjanya. Nomor yang dipakai lebih dari satu akun tidak bisa login.
+- **WhatsApp:** kode OTP dikirim ke nomor valid mana pun yang diketik, tetapi hanya nomor yang tercatat di akun atau data pekerjanya yang bisa masuk. Nomor yang tercatat di lebih dari satu akun hanya bisa login bila tepat satu dari akun itu masih bisa masuk.
 - **Email:** satu email berisi kode OTP dan tombol magic link. Keduanya hanya bisa dipakai sekali.
 
-Tombol WhatsApp dan Email hanya muncul bila integrasinya diisi. Akun nonaktif atau tanpa role tidak bisa masuk lewat cara apa pun. Halaman login tidak pernah memberi tahu apakah sebuah nomor atau email terdaftar.
+Tombol WhatsApp dan Email hanya muncul bila integrasinya diisi. Akun nonaktif atau tanpa role tidak bisa masuk lewat cara apa pun. Sebelum kode diverifikasi, halaman login tidak memberi tahu apakah sebuah nomor atau email terdaftar.
 
 ## Masuk sebagai
 
@@ -130,20 +136,29 @@ Pemasangannya sama dengan dnd-web, gais-web, dan helpdesk-web.
 | `/horizon` | Antrean `notifications`, `default`, dan `exports`: job yang berjalan, gagal, dan metriknya. |
 | `/log-viewer` | Isi file log di `storage/logs`. |
 
-- **Akses:** Horizon dan Log Viewer hanya untuk akun dengan jangkauan data penuh yang memegang permission `View:Horizon` / `View:LogViewer`; unduh dan hapus log butuh `Download:LogViewer` / `Delete:LogViewer`. Jangkauan data penuh hanya dimiliki Superadmin (isinya mencakup semua klien), dan role Superadmin memegang keempat permission itu secara bawaan. Tautannya ada di kaki sidebar panel.
+- **Akses:** Horizon hanya untuk akun dengan jangkauan data penuh yang memegang permission `View:Horizon`. Jangkauan data penuh hanya dimiliki Superadmin (isinya mencakup semua klien), jadi akun lain ditolak di Horizon maupun Log Viewer walau diberi permission-nya. Log Viewer, termasuk unduh dan hapus log, dijaga gate Laravel yang selalu meloloskan Superadmin lewat `Gate::before`; baginya `View:LogViewer` hanya menentukan tampil tidaknya tautan di sidebar. Role Superadmin memegang `View:Horizon`, `View:LogViewer`, `Download:LogViewer`, dan `Delete:LogViewer` secara bawaan. Akun yang dinonaktifkan ditolak di kedua halaman. Tautannya ada di kaki sidebar panel.
 - **Path:** bisa diubah lewat `HORIZON_PATH` dan `LOG_VIEWER_PATH`. Log Viewer bisa dimatikan dengan `LOG_VIEWER_ENABLED=false`.
-- **Server:** jalankan `php artisan horizon` lewat Supervisor supaya tetap hidup, dan jalankan `php artisan horizon:terminate` setiap deploy supaya Horizon memuat kode baru. Scheduler (`php artisan schedule:run` tiap menit) menyimpan snapshot metrik Horizon setiap lima menit.
+- **Server:** jalankan `php artisan horizon` lewat Supervisor supaya tetap hidup, dan jalankan `php artisan horizon:terminate` setiap deploy supaya Horizon memuat kode baru. Pasang cron `php artisan schedule:run` tiap menit. Scheduler menyimpan snapshot metrik Horizon dan mengirim pengingat presensi setiap lima menit, lalu menjalankan tugas harian: hapus token API yang menganggur (00:00), tutup tukar shift yang lewat tanggal (00:05), akhiri kontrak freelancer dan magang yang habis (00:15), nonaktifkan karyawan yang resign-nya sudah berlaku (00:20), dan ingatkan penyetuju (08:00).
 
 ## Perintah artisan
 
 | Perintah | Fungsi |
 |---|---|
-| `php artisan employees:import-talenta <file.json>` | Import atau sinkronkan karyawan dari export Talenta. Tambahkan `--dry-run` untuk pratinjau dan `--deactivate-missing` untuk menonaktifkan karyawan yang tidak ada di file. |
-| `php artisan approvals:generate-missing-steps` | Membuat tahap persetujuan untuk pengajuan pending yang tersimpan tanpa tahap. |
+| `php artisan employees:import-talenta <file.json> --klien=KODE` | Import atau sinkronkan karyawan dari export Talenta. `--klien=KODE` (kode Klien tujuan) wajib begitu sudah ada Klien. Tambahkan `--dry-run` untuk pratinjau dan `--deactivate-missing` untuk menonaktifkan karyawan aktif yang tidak ada di file (hanya di badan usaha yang ada di file). |
+| `php artisan approvals:generate-missing-steps` | Membuat tahap persetujuan untuk pengajuan pending yang tersimpan tanpa tahap. `--dry-run` hanya menampilkan daftarnya. |
+| `php artisan approvals:remind-stalled` | Terjadwal 08:00. Mengingatkan penyetuju, atau Admin bila tahapnya tidak punya pemegang, untuk pengajuan yang menunggu terlalu lama (`--days=2` bawaan). |
+| `php artisan attendance:send-reminders` | Terjadwal tiap lima menit. Push pengingat shift: shift segera mulai, belum check in atau check out, dan waktunya pulang. |
+| `php artisan attendance:roster-preflight` | Hanya membaca: menampilkan per badan usaha siapa yang terdampak bila badan usaha beralih ke jadwal shift. |
+| `php artisan employees:apply-resignations` | Terjadwal 00:20. Menonaktifkan karyawan yang resign-nya disetujui dan sudah lewat hari kerja terakhir. |
+| `php artisan workers:close-expired-contracts` | Terjadwal 00:15. Mengakhiri kontrak freelancer dan magang yang tanggal selesainya sudah lewat. |
+| `php artisan shift-swaps:expire` | Terjadwal 00:05. Menutup pengajuan tukar shift yang tanggalnya sudah lewat. |
+| `php artisan sanctum:prune-idle` | Terjadwal harian. Menghapus token API yang tidak dipakai lebih lama dari `sanctum.idle_expiration`. |
+| `php artisan shifts:seed-ciledug <badan-usaha>` | Membuat shift brand outlet Ciledug (JChicken, Momoyo, Luuca) beserta kode Talenta-nya; shift yang sudah ada tidak diubah. `--dry-run` untuk pratinjau. |
+| `php artisan storage:copy-to-default-disk` | Menyalin foto dan lampiran dari disk `local` dan `public` ke disk bawaan, misalnya setelah pindah ke `s3`. `--dry-run` hanya melaporkan. |
 | `php artisan permissions:sync-super-role` | Membuat permission yang dikenal aplikasi dan memastikan role Superadmin memegang semua permission. Aman dijalankan berulang; role lain tidak disentuh dan tidak ada permission yang dilepas. Jalankan setiap deploy setelah `php artisan migrate` (migrasi `2026_12_06_140000` juga menjalankannya sekali). |
 | `php artisan permissions:prune-stale` | Menampilkan permission usang: baris yang tidak ditawarkan halaman Roles dan tidak dikenal kode (mis. `Restore:*`, `*:Tenant`, `Update:Approver`, `Assign:Bod`), beserta jumlah role dan user pemegangnya. Tidak menghapus apa pun kecuali dijalankan dengan `--force` setelah daftarnya dibaca; tidak pernah dijalankan otomatis. |
 | `php artisan foundation:audit` | Cek data sebelum rilis, hanya membaca: `APP_ENV`, cache/antrean/prefix, role super, pemegang permission sensitif, jumlah permission usang, baris `Assign:%`, engine dan collation database. Hal yang harus dicek manual di server dicetak di akhir. |
-| `php artisan core:sync-permissions` | Mengirim permission Shield ke Core API. Permission yang hanya dikelola di sini tidak dikirim: Horizon dan Log Viewer, `Impersonate:User`, `*:Role`, `Assign:*`, `ManageAccess:User`, dan `*:Tenant`. Baris sisa yang tidak lagi ditawarkan halaman Roles (lihat `permissions:prune-stale`) juga tidak dikirim dan tidak diterima dari Core. |
+| `php artisan core:sync-permissions` | Mengirim permission Shield ke Core API. Butuh `CORE_BASE_URL`, `CORE_SYSTEM_CODE`, dan `CORE_SERVICE_TOKEN` di `.env`; tanpa token atau kode sistem perintah berhenti dengan error. Permission yang hanya dikelola di sini tidak dikirim: Horizon dan Log Viewer, `Impersonate:User`, `*:Role`, `Assign:*`, `ManageAccess:User`, dan `*:Tenant`. Baris sisa yang tidak lagi ditawarkan halaman Roles (lihat `permissions:prune-stale`) juga tidak dikirim. |
 
 ## Test
 
@@ -160,4 +175,6 @@ Test memakai SQLite in-memory, jadi tidak menyentuh database lokal.
 | [AKSES.md](AKSES.md) | Role, Akses Data, dan alur persetujuan. |
 | [API.md](API.md) | REST API v1 dan halaman mobile per role. |
 | [UAT.md](UAT.md) | Skenario uji penerimaan. |
+| [QA-STAGING.md](QA-STAGING.md) | Rencana QA staging untuk web, Android, dan iOS. |
+| [QA-FREELANCE-PIC.md](QA-FREELANCE-PIC.md) | Catatan QA alur PIC, freelance, absensi, lembur, dan laporan gaji. |
 | [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) | Panduan untuk AI agent, dibuat oleh Laravel Boost. |
