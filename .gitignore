@@ -27,11 +27,14 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 
-# Khusus ontime-web.
-/.agents
-/.claude
+# Laravel Boost, sama di kelima repo: skill dan konfigurasi MCP ikut Git, berkas lokal agen lainnya tidak.
+/.agents/*
+!/.agents/mcp_config.json
+!/.agents/skills
+/.claude/*
+!/.claude/skills
 
-# Documentation & Screenshots
+# Khusus ontime-web: dokumentasi dan screenshot.
 /Panduan_Penggunaan_OnTime.html
 /Panduan_Penggunaan_OnTime.pdf
 /screenshots/

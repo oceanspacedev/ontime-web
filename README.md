@@ -335,6 +335,8 @@ Garis putus-putus adalah integrasi dengan layanan luar, semuanya opsional. Sesi 
 | `lang/` | Terjemahan `id` dan terjemahan paket |
 | `tests/` | `tests/Unit` dan `tests/Feature` (PHPUnit) |
 | `mobile/` | Aplikasi mobile Expo, proyek terpisah di repositori yang sama |
+| `.github/workflows/pr-to-main.yml` | Penjaga pull request `staging` ke `main` |
+| [`AGENTS.md`](AGENTS.md), `CLAUDE.md`, `.claude/skills`, `.agents/skills`, `.mcp.json` | Panduan, skill, dan konfigurasi MCP untuk agen AI, dibuat Laravel Boost dari `boost.json`; perbarui dengan `php artisan boost:update` |
 
 ## Tech stack
 
@@ -574,12 +576,12 @@ Scheduler menyimpan snapshot metrik Horizon dan mengirim pengingat presensi seti
 Konvensi branch (sama seperti dnd-web, gais-web, helpdesk-web, dan lms-web):
 
 - `staging`: branch integrasi. Semua perubahan masuk ke sini dulu dan diuji di staging.
-- `main`: branch release untuk production; rilis lewat pull request `staging` → `main`.
+- `main`: branch release untuk production. `main` diproteksi: tidak menerima push langsung, dan hanya menerima pull request **dari `staging`** (check GitHub Actions `PR dari staging` di [`.github/workflows/pr-to-main.yml`](.github/workflows/pr-to-main.yml) wajib hijau, berlaku juga untuk admin). Tidak ada perubahan yang masuk `main` tanpa lewat staging dulu.
 - Branch pekerjaan: buat dari `staging` dengan pola `feat/<scope>`, `fix/<scope>`, atau `docs/<scope>` (riwayat repositori ini juga memakai `chore/` dan `qa/`); PR ke `staging`, bukan ke `main`.
 
 Alurnya: branch pekerjaan → PR ke `staging` → uji di staging → PR `staging` → `main`.
 
-Repositori ini belum punya direktori `.github`, jadi alur itu belum dijaga workflow GitHub Actions seperti di dnd-web, helpdesk-web, dan lms-web. Test, Pint, dan build dijalankan manual sebelum merge.
+Test, Pint, dan build dijalankan manual sebelum merge.
 
 ### Memulai pekerjaan
 
@@ -609,7 +611,7 @@ git switch -c feat/<nama-fitur>
 
 ### Aturan implementasi
 
-Aturan berikut berasal dari [AGENTS.md](AGENTS.md) dan dari kode repositori ini:
+Aturan berikut berasal dari [AGENTS.md](AGENTS.md), skill Laravel Boost di `.claude/skills`, dan kode repositori ini:
 
 - Ikuti konvensi kode dan struktur direktori yang sudah ada. Jangan menambah folder dasar baru atau mengubah dependency tanpa persetujuan.
 - Buat berkas baru lewat `php artisan make:...` dengan `--no-interaction`, dan komponen Filament lewat perintah artisan Filament.
@@ -678,7 +680,7 @@ Daftar ini adalah batas perilaku aktual, bukan fitur yang dijanjikan:
 2. **Mode wajah dan liveness bergantung pada CompreFace yang di-host terpisah.** Bila CompreFace tidak bisa dihubungi, check-in di kedua mode ditolak dengan 503 sampai layanannya kembali; tidak ada jalur cadangan otomatis.
 3. **Alamat API aplikasi mobile ditanam saat bundle dibuat.** Alamat itu tidak bisa diganti dari dalam aplikasi; mengganti server berarti membuat bundle baru.
 4. **Kamera tidak tersedia di simulator.** Alur selfie hanya bisa dicoba di perangkat fisik.
-5. **Tidak ada CI maupun skrip deploy backend di repositori.** Tidak ada direktori `.github`; test, Pint, build, dan langkah deploy dijalankan manual.
+5. **Tidak ada CI maupun skrip deploy backend di repositori.** Satu-satunya workflow GitHub hanya memeriksa branch sumber pull request ke `main`; test, Pint, build, dan langkah deploy dijalankan manual.
 6. **Antrean bergantung pada Redis dan Horizon.** Tanpa Horizon yang berjalan, import, ekspor, dan push tidak diproses. Horizon juga tidak menjalankan worker untuk `APP_ENV` selain `production`, `staging`, dan `local`.
 7. **Push hanya lewat OneSignal.** Tanpa `ONESIGNAL_REST_API_KEY` tidak ada push yang dikirim; notifikasi di panel tetap berjalan. Endpoint `/api/v1/devices` dan tabel `device_tokens` (token push Expo) masih ada, tetapi pengiriman push tidak memakainya.
 8. **Sisa mekanisme lama masih ada di kode.** Tabel `approvers`, model `Approver`, dan `ApproverResource` (tertutup untuk semua akun) disimpan sebagai riwayat. `app/Services/Core/CoreAuthService.php` masih memuat method login dan OTP Core yang tidak dipanggil lagi sejak login SSO dihapus.
