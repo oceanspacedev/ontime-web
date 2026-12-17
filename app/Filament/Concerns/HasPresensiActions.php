@@ -23,6 +23,7 @@ use App\Support\SelfieUploadToken;
 use Carbon\CarbonImmutable;
 use Filament\Notifications\Notification;
 use Livewire\Attributes\Renderless;
+use STS\FilamentImpersonate\Facades\Impersonation;
 
 /**
  * Web check-in and check-out ("Presensi Mandiri") for the page and the dashboard widget.
@@ -33,6 +34,8 @@ use Livewire\Attributes\Renderless;
  */
 trait HasPresensiActions
 {
+    public const IMPERSONATING_MESSAGE = 'Presensi tidak bisa dilakukan saat masuk sebagai akun lain.';
+
     /** "Masuk di luar jadwal": the id of the company shift the worker covers (required for such a check-in). */
     public ?string $offScheduleShiftId = null;
 
@@ -169,6 +172,10 @@ trait HasPresensiActions
     #[Renderless]
     public function issueLivenessChallenge(string $purpose): array
     {
+        if ($this->refuseWhileImpersonating()) {
+            return ['ok' => false, 'message' => self::IMPERSONATING_MESSAGE];
+        }
+
         $user = auth()->user();
 
         if (! $user instanceof User) {
@@ -183,6 +190,24 @@ trait HasPresensiActions
     }
 
     /**
+     * Attendance belongs to the worker in person: while impersonating ("Masuk sebagai") nothing is recorded
+     * and a notification says so. True when the action must stop.
+     */
+    protected function refuseWhileImpersonating(): bool
+    {
+        if (! Impersonation::isImpersonating()) {
+            return false;
+        }
+
+        Notification::make()
+            ->title(self::IMPERSONATING_MESSAGE)
+            ->danger()
+            ->send();
+
+        return true;
+    }
+
+    /**
      * @param  array<int, mixed>  $livenessFrameTokens
      * @return array{ok: bool, status: int, field: string|null, message: string, requires_approval: bool}
      */
@@ -194,6 +219,10 @@ trait HasPresensiActions
         ?string $livenessChallengeId,
         array $livenessFrameTokens,
     ): array {
+        if ($this->refuseWhileImpersonating()) {
+            return ['ok' => false, 'status' => 403, 'field' => null, 'message' => self::IMPERSONATING_MESSAGE, 'requires_approval' => false];
+        }
+
         $isCheckIn = $purpose === AttendanceCheckService::PURPOSE_CHECK_IN;
         $actionLabel = $isCheckIn ? 'Check In' : 'Check Out';
         $user = auth()->user();

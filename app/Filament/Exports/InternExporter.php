@@ -16,12 +16,20 @@ class InternExporter extends Exporter
 {
     protected static ?string $model = Intern::class;
 
+    /** A large export must not delay pushes: Horizon works this queue after notifications and default. */
+    public function getJobQueue(): ?string
+    {
+        return 'exports';
+    }
+
     public static function getColumns(): array
     {
         return [
             ExportColumn::make('nis')->label('NIS'),
             ExportColumn::make('full_name')->label('Nama Lengkap'),
             ExportColumn::make('institution')->label('Institusi'),
+            ExportColumn::make('major')->label('Jurusan'),
+            ExportColumn::make('position')->label('Posisi'),
             ExportColumn::make('company.name')->label('Badan Usaha'),
             ExportColumn::make('division')->label('Divisi')->state(fn (Intern $record): ?string => $record->division?->pathName()),
             ExportColumn::make('mentor.nip')->label('Mentor (NIP)'),

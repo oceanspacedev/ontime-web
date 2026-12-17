@@ -1,0 +1,63 @@
+@import '../../../../vendor/kungfufafa/mekaya-theme/resources/css/theme.css';
+
+/* The panel's own views (login extras, modals, widgets, pages): without these their utility classes are never generated. */
+@source '../../../views/auth/**/*.blade.php';
+@source '../../../views/filament/**/*.blade.php';
+
+/* Same appshell rules as gais-web, so the panel (and the "Masuk sebagai" banner above the content) behaves alike. */
+@layer components {
+    /* Tab bar yang sempit tidak boleh menyusutkan badge jumlah sampai digitnya terpotong. */
+    .fi-tabs-item .fi-badge {
+        flex-shrink: 0;
+    }
+
+    /* Lock document scroll so only the Mekaya main pane scrolls. */
+    html.fi,
+    html.fi body.fi-body {
+        height: 100%;
+        max-height: 100dvh;
+        overflow: hidden;
+    }
+
+    /* Authentication cards must remain reachable on short screens and with a keyboard open. */
+    html.fi:has(.fi-simple-layout),
+    html.fi body.fi-body:has(.fi-simple-layout) {
+        height: auto;
+        max-height: none;
+        overflow: auto;
+    }
+
+    .fi-simple-main > .min-h-screen {
+        padding: 1.5rem 1rem;
+    }
+
+    /* Ikon tombol "Atau masuk dengan" di halaman login, sama seperti gais-web dan dnd-web. */
+    .whatsapp-login-icon {
+        fill: #25d366;
+    }
+
+    .email-login-icon {
+        color: var(--primary-500);
+    }
+}
+
+/* Printing a document from a modal ("Cetak Surat") needs the whole page again, not the locked viewport. */
+@media print {
+    html.fi,
+    html.fi body.fi-body {
+        height: auto;
+        max-height: none;
+        overflow: visible;
+    }
+}
+
+/*
+ * Neutralize resized-column's .fi-ta-header-ctn z-index 21 so dropdown panels
+ * at z-index 20 (page-header action groups and portaled topbar menus like the
+ * user menu, notifications, global search) paint above the table toolbar.
+ * Must stay unlayered — inside @layer components it would lose to the package's
+ * unlayered rule.
+ */
+.fi-ta-ctn .fi-ta-header-ctn {
+    z-index: auto;
+}

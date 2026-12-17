@@ -266,6 +266,9 @@ class ApiConsistencyTest extends TestCase
 
     public function test_overtime_past_midnight_is_accepted(): void
     {
+        // The overtime date below must stay inside the 31-day window whatever day the suite runs.
+        $this->travelTo('2026-11-05 09:00:00');
+
         Sanctum::actingAs($this->salesWorker->user);
 
         $this->postJson('/api/v1/overtime-requests', ['date' => '2026-11-04', 'start_time' => '22:00', 'end_time' => '01:00', 'reason' => 'Stock opname'])
@@ -280,6 +283,9 @@ class ApiConsistencyTest extends TestCase
 
     public function test_request_without_an_approval_flow_leaves_nothing_behind(): void
     {
+        // The overtime date below must stay inside the 31-day window whatever day the suite runs.
+        $this->travelTo('2026-11-05 09:00:00');
+
         ApprovalFlow::query()->where('request_type', 'overtime')->delete();
         Sanctum::actingAs($this->salesWorker->user);
 

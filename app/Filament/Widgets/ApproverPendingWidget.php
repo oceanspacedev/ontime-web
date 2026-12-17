@@ -19,9 +19,7 @@ class ApproverPendingWidget extends BaseWidget
 
     public static function canView(): bool
     {
-        $user = auth()->user();
-
-        return $user && ($user->hasAnyRole(['Approver', 'BOD', 'Superadmin']) || $user->canManageWorkers());
+        return (bool) auth()->user()?->can('View:ApproverPendingWidget');
     }
 
     protected function getStats(): array

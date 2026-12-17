@@ -114,8 +114,9 @@ final class CompanyProvisioningService
     {
         $this->approvalFlows->createDefaultFlows($company);
 
-        // A PIC whose data access lists companies one by one keeps the new one in reach.
-        if ($actor && DataAccessService::isTenantOwner($actor) && DataAccessService::scopeOf($actor) === DataScope::Companies) {
+        // Whoever adds companies ("Create:Company", the PIC by default) with data access listing companies
+        // one by one keeps the new one in reach.
+        if ($actor && $actor->can('Create:Company') && DataAccessService::scopeOf($actor) === DataScope::Companies) {
             $actor->accessibleCompanies()->syncWithoutDetaching([$company->id]);
             DataAccessService::flush();
         }

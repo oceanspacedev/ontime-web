@@ -30,7 +30,6 @@ use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
-use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -38,6 +37,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rules\Unique;
 use UnitEnum;
 
@@ -61,7 +61,27 @@ class EmployeeResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return static::canManageWorkerData() && ! static::isCoordinator();
+        return static::canManageWorkerData();
+    }
+
+    public static function canCreate(): bool
+    {
+        return static::canManageWorkerData('Create');
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return static::canManageWorkerProfile($record, 'Update');
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canManageWorkerProfile($record, 'Delete');
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return static::canManageWorkerData('DeleteAny');
     }
 
     public static function getEloquentQuery(): Builder
@@ -69,9 +89,12 @@ class EmployeeResource extends Resource
         return static::scopeToManagedWorkers(parent::getEloquentQuery()->with(['company.policy', 'user.roles', 'user.employee', 'user.intern', 'user.freelancer']));
     }
 
+    /**
+     * "Create:Employee", and whole companies in the data access (the import places workers in them).
+     */
     public static function canImportFromTalenta(): bool
     {
-        return static::canManageCompanyData();
+        return static::canManageCompanyData('Create');
     }
 
     public static function form(Schema $schema): Schema
@@ -290,8 +313,9 @@ class EmployeeResource extends Resource
                     ->label('Posisi')
                     ->searchable(),
 
-                BadgeColumn::make('status')
+                TextColumn::make('status')
                     ->label('Status')
+                    ->badge()
                     ->colors([
                         'success' => 'active',
                         'danger' => 'inactive',
@@ -365,13 +389,13 @@ class EmployeeResource extends Resource
                     // Most rows are resigned history; start with the people who still work here.
                     ->default('active'),
             ])
-            ->actions([
+            ->recordActions([
                 static::createAccountAction(),
                 Action::make('deleteUser')
                     ->label('Hapus Akun')
                     ->icon('heroicon-o-user-minus')
                     ->color('danger')
-                    ->visible(fn (Employee $record): bool => (bool) $record->user_id && static::canManageAccount($record->user))
+                    ->visible(fn (Employee $record): bool => (bool) $record->user_id && static::canManageAccount($record->user, 'Delete'))
                     ->requiresConfirmation()
                     ->modalHeading(fn (Employee $record) => "Hapus Akun User {$record->full_name}")
                     ->modalDescription('Apakah Anda yakin ingin menghapus akun user ini? Pengguna ini tidak akan dapat login lagi ke sistem.')
@@ -389,11 +413,13 @@ class EmployeeResource extends Resource
                 EditAction::make(),
                 static::workerDeleteAction(),
             ])
-            ->bulkActions([
+            ->toolbarActions([
                 BulkActionGroup::make([
                     BulkAction::make('assignDefaultShift')
                         ->label('Atur Shift Default')
                         ->icon('heroicon-o-clock')
+                        ->visible(fn (): bool => static::canManageWorkerData('Update'))
+                        ->authorize(fn (): bool => static::canManageWorkerData('Update'))
                         ->schema([
                             Select::make('shift_id')
                                 ->label('Shift')
@@ -405,6 +431,9 @@ class EmployeeResource extends Resource
                                 ->searchable(),
                         ])
                         ->action(function (Collection $records, array $data): void {
+                            abort_unless(static::canManageWorkerData('Update'), 403);
+                            $records = $records->filter(fn (Employee $employee): bool => static::canManageWorkerProfile($employee, 'Update'));
+
                             $shift = filled($data['shift_id'] ?? null) ? Shift::query()->find($data['shift_id']) : null;
                             abort_if($shift && ! static::canPlaceInCompany($shift->company_id), 403);
 
@@ -425,6 +454,8 @@ class EmployeeResource extends Resource
                     BulkAction::make('setAnnualLeave')
                         ->label('Atur Cuti Tahunan')
                         ->icon('heroicon-o-calendar-days')
+                        ->visible(fn (): bool => static::canManageWorkerData('Update'))
+                        ->authorize(fn (): bool => static::canManageWorkerData('Update'))
                         ->schema([
                             Toggle::make('has_annual_leave')
                                 ->label('Berhak cuti tahunan')
@@ -441,6 +472,9 @@ class EmployeeResource extends Resource
                                 ->visible(fn (Get $get): bool => (bool) $get('has_annual_leave')),
                         ])
                         ->action(function (Collection $records, array $data): void {
+                            abort_unless(static::canManageWorkerData('Update'), 403);
+                            $records = $records->filter(fn (Employee $employee): bool => static::canManageWorkerProfile($employee, 'Update'));
+
                             $eligible = (bool) ($data['has_annual_leave'] ?? false);
                             $quota = $eligible && filled($data['annual_leave_quota'] ?? null) ? (int) $data['annual_leave_quota'] : null;
 

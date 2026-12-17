@@ -7,6 +7,7 @@ use App\Filament\Resources\Users\UserResource;
 use App\Models\Company;
 use App\Models\Division;
 use App\Models\User;
+use App\Support\RolePermissions;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -19,8 +20,8 @@ use Illuminate\Validation\Rule;
  * the panel (ScopesToManagedCompanies on UserResource), which read the signed-in user, so $actor is
  * always the authenticated account:
  *
- * - only assignable roles (Superadmin and PIC never; Admin only by the PIC),
- * - data access never wider than the actor's own and never outside their Klien,
+ * - only assignable roles ("Assign:<Role>"; Superadmin and PIC never),
+ * - data access only with "ManageAccess:User", never wider than the actor's own and never outside their Klien,
  * - nobody edits their own account, and new accounts join the actor's Klien.
  */
 final class ClientAccountService
@@ -101,6 +102,11 @@ final class ClientAccountService
      */
     public function rules(User $actor, array $input, ?User $account = null): array
     {
+        // Without "ManageAccess:User" the data access is left out: a new account starts with its own data only.
+        $withoutAccess = $actor->can(RolePermissions::MANAGE_ACCESS)
+            ? []
+            : array_fill_keys(['data_scope', 'company_ids', 'company_ids.*', 'division_ids', 'division_ids.*'], ['exclude']);
+
         return [
             'name' => ['required', 'string', 'max:255'],
             'email' => $account
@@ -115,6 +121,7 @@ final class ClientAccountService
             'division_ids' => ['nullable', 'array', 'required_if:data_scope,'.DataScope::Divisions->value],
             'division_ids.*' => ['integer', 'distinct'],
             'is_active' => $account ? ['required', 'boolean'] : ['sometimes', 'boolean'],
+            ...$withoutAccess,
         ];
     }
 
@@ -208,13 +215,17 @@ final class ClientAccountService
     }
 
     /**
-     * Accounts the actor manages, for the account list (PIC: every account of the Klien).
+     * Accounts the actor manages, for the account list. Accounts without a worker profile (a BOD, another
+     * Admin) are listed for the owner of the Klien ("Create:Company", the PIC by default), as far as their
+     * data access reaches them.
      *
      * @return Builder<User>
      */
     public function manageableAccounts(): Builder
     {
-        return UserResource::scopeToManageableAccounts(User::query(), includeUnlinked: false);
+        $actor = auth()->user();
+
+        return UserResource::scopeToManageableAccounts(User::query(), includeUnlinked: $actor instanceof User && $actor->isTenantOwner());
     }
 
     public function canManage(?User $account): bool
@@ -254,6 +265,10 @@ final class ClientAccountService
     private function applyAccess(User $user, array $data): void
     {
         $user->syncRoles(array_values(array_intersect((array) $data['roles'], $this->assignableRoles())));
+
+        if (! array_key_exists('data_scope', $data)) {
+            return;
+        }
 
         $scope = DataScope::from((string) $data['data_scope']);
         $user->grantDataAccess(

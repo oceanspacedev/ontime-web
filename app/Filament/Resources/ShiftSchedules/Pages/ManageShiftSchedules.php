@@ -52,11 +52,20 @@ class ManageShiftSchedules extends ManageRecords
     /** @var array<string, class-string> */
     private const WORKER_MODELS = ['employee' => Employee::class, 'intern' => Intern::class, 'freelancer' => Freelancer::class];
 
+    /**
+     * Adding, copying and importing schedules needs "Create:ShiftSchedule" (and workers in reach).
+     */
+    public function canCreateSchedules(): bool
+    {
+        return ShiftScheduleResource::canManageWorkerData('Create');
+    }
+
     protected function getHeaderActions(): array
     {
         return [
             Action::make('assignSchedule')
                 ->label('Atur Jadwal')
+                ->visible(fn (): bool => $this->canCreateSchedules())
                 ->icon('heroicon-o-calendar-days')
                 ->slideOver()
                 ->modalWidth(Width::Medium)
@@ -185,6 +194,7 @@ class ManageShiftSchedules extends ManageRecords
 
             Action::make('copyWeek')
                 ->label('Salin Minggu')
+                ->visible(fn (): bool => $this->canCreateSchedules())
                 ->icon('heroicon-o-document-duplicate')
                 ->color('gray')
                 ->modalWidth(Width::Medium)
@@ -247,6 +257,7 @@ class ManageShiftSchedules extends ManageRecords
 
             Action::make('importSchedule')
                 ->label('Impor Excel')
+                ->visible(fn (): bool => $this->canCreateSchedules())
                 ->icon('heroicon-o-arrow-up-tray')
                 ->color('gray')
                 ->modalHeading('Impor Jadwal Mingguan')
@@ -302,7 +313,7 @@ class ManageShiftSchedules extends ManageRecords
     public function importSchedule(array $data): void
     {
         $company = Company::query()->findOrFail((int) $data['company_id']);
-        abort_unless(ShiftScheduleResource::canPlaceInCompany($company->id), 403);
+        abort_unless($this->canCreateSchedules() && ShiftScheduleResource::canPlaceInCompany($company->id), 403);
 
         $file = $data['file'];
         $path = $file instanceof TemporaryUploadedFile ? $file->getRealPath() : (string) $file;
@@ -342,7 +353,7 @@ class ManageShiftSchedules extends ManageRecords
     public function assignSchedule(array $data): void
     {
         $companyId = (int) $data['company_id'];
-        abort_unless(ShiftScheduleResource::canPlaceInCompany($companyId), 403);
+        abort_unless($this->canCreateSchedules() && ShiftScheduleResource::canPlaceInCompany($companyId), 403);
 
         $from = Carbon::parse($data['date_from'])->startOfDay();
         $until = Carbon::parse($data['date_until'])->startOfDay();

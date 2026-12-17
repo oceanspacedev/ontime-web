@@ -29,11 +29,14 @@ class AbsenHariIni extends Page
 
     protected string $view = 'filament.pages.absen-hari-ini';
 
+    /**
+     * "View:AbsenHariIni" and a worker profile to check in as. The platform owner has no worker profile.
+     */
     public static function canAccess(): bool
     {
         $user = auth()->user();
 
-        if (! $user || $user->hasRole('Superadmin')) {
+        if (! $user || $user->isPlatformAdmin() || ! $user->can('View:AbsenHariIni')) {
             return false;
         }
 
@@ -96,6 +99,10 @@ class AbsenHariIni extends Page
                     ]),
             ])
             ->action(function (array $data): void {
+                if ($this->refuseWhileImpersonating()) {
+                    return;
+                }
+
                 $profile = $this->getLinkedProfile();
 
                 if (! $profile) {

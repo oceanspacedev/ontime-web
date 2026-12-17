@@ -3,7 +3,6 @@
 namespace App\Filament\Resources\Users;
 
 use App\Enums\DataScope;
-use App\Enums\SystemRole;
 use App\Filament\Concerns\ScopesToManagedCompanies;
 use App\Filament\Resources\Users\Pages\CreateUser;
 use App\Filament\Resources\Users\Pages\EditUser;
@@ -14,6 +13,7 @@ use App\Models\JobTitle;
 use App\Models\User;
 use App\Services\ClientAccountService;
 use App\Services\DataAccessService;
+use App\Support\RolePermissions;
 use BackedEnum;
 use Closure;
 use Filament\Actions\BulkActionGroup;
@@ -21,23 +21,23 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
-use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Unique;
+use STS\FilamentImpersonate\Actions\Impersonate;
 use UnitEnum;
 
 class UserResource extends Resource
@@ -48,6 +48,7 @@ class UserResource extends Resource
     {
         $query = parent::getEloquentQuery()
             ->with([
+                'tenant',
                 'roles',
                 'accessibleCompanies',
                 'accessibleDivisions',
@@ -57,10 +58,16 @@ class UserResource extends Resource
                 'intern.division',
                 'freelancer.company',
                 'freelancer.division',
-            ]);
+            ])
+            // User::canBeImpersonated() compares permissions per row for an impersonator who is not the Superadmin.
+            ->when(
+                ($user = auth()->user()) !== null && ! $user->isPlatformAdmin() && $user->canImpersonate(),
+                fn (Builder $query) => $query->with(['permissions', 'roles.permissions']),
+            );
 
-        // Admin: accounts of workers inside their data access, never Superadmin/Admin accounts or their own.
-        return static::scopeToManageableAccounts($query, includeUnlinked: false);
+        // Accounts of workers inside the data access (and, with data access "Semua", accounts without a
+        // worker profile), never accounts holding a role the user cannot grant, nor their own.
+        return static::scopeToManageableAccounts($query, includeUnlinked: true);
     }
 
     /**
@@ -96,7 +103,7 @@ class UserResource extends Resource
      */
     protected static function canGrantEverything(): bool
     {
-        return (bool) auth()->user()?->hasRole(SystemRole::Superadmin->value);
+        return (bool) auth()->user()?->isPlatformAdmin();
     }
 
     /**
@@ -107,7 +114,7 @@ class UserResource extends Resource
     {
         $user = auth()->user();
 
-        if ($user?->hasRole(SystemRole::Superadmin->value)) {
+        if ($user?->isPlatformAdmin()) {
             return filled($get('tenant_id')) ? (int) $get('tenant_id') : null;
         }
 
@@ -115,13 +122,14 @@ class UserResource extends Resource
     }
 
     /**
-     * Superadmin, or an Admin who manages workers, sets who an account sees, within their own access.
+     * "ManageAccess:User" with workers in the user's data access sets who an account sees, within the
+     * user's own access.
      */
     protected static function canSetDataAccess(): bool
     {
         $user = auth()->user();
 
-        return $user && ($user->hasRole(SystemRole::Superadmin->value) || ($user->hasRole(SystemRole::Admin->value) && $user->canManageWorkers()));
+        return $user !== null && $user->can(RolePermissions::MANAGE_ACCESS) && $user->canManageWorkers();
     }
 
     /**
@@ -215,22 +223,30 @@ class UserResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return DataAccessService::canManageAccounts(auth()->user());
+        return static::canManageWorkerData('ViewAny');
     }
 
+    public static function canCreate(): bool
+    {
+        return static::canManageWorkerData('Create');
+    }
+
+    /**
+     * The platform owner also edits their own account; everyone else edits accounts in reach (see canManageAccount()).
+     */
     public static function canEdit(Model $record): bool
     {
-        return (bool) auth()->user()?->hasRole(SystemRole::Superadmin->value) || static::canManageAccount($record);
+        return (bool) auth()->user()?->isPlatformAdmin() || static::canManageAccount($record, 'Update');
     }
 
     public static function canDelete(Model $record): bool
     {
-        return static::canManageAccount($record);
+        return static::canManageAccount($record, 'Delete');
     }
 
     public static function canDeleteAny(): bool
     {
-        return (bool) auth()->user()?->hasRole('Superadmin') || DataAccessService::isTenantOwner(auth()->user());
+        return static::userCan('DeleteAny');
     }
 
     public static function form(Schema $schema): Schema
@@ -291,7 +307,7 @@ class UserResource extends Resource
                                         $component->state($record->employee()->exists());
                                     }
                                 })
-                                ->visible(fn (callable $livewire) => ((bool) auth()->user()?->hasRole('Superadmin') || DataAccessService::isTenantOwner(auth()->user())) && static::canManageEmployeeProfile($livewire->record))
+                                ->visible(fn (callable $livewire) => (bool) auth()->user()?->can('DeleteAny:User') && static::canManageEmployeeProfile($livewire->record))
                                 ->columnSpanFull(),
                         ]),
                     ]),
@@ -317,7 +333,7 @@ class UserResource extends Resource
                                     $fail('Akses data tidak boleh lebih luas dari akses Anda sendiri.');
                                 }
                             })
-                            ->helperText(fn (Get $get, ?User $record): string => $record?->hasRole(SystemRole::Superadmin->value)
+                            ->helperText(fn (Get $get, ?User $record): string => $record?->isPlatformAdmin()
                                 ? 'Superadmin selalu punya akses Semua, apa pun pilihan di sini.'
                                 : (static::selectedScope($get) === DataScope::All ? 'Seluruh badan usaha milik kliennya.' : (string) static::selectedScope($get)?->getDescription())),
 
@@ -351,33 +367,33 @@ class UserResource extends Resource
                     ->visible(fn (callable $livewire) => $livewire->record !== null && static::detectProfileType($livewire->record) === 'intern')
                     ->schema([
                         Grid::make(2)->schema([
-                            Placeholder::make('intern_full_name')
+                            TextEntry::make('intern_full_name')
                                 ->label('Nama Lengkap')
-                                ->content(fn (callable $livewire) => $livewire->record?->intern?->full_name ?? '-'),
+                                ->state(fn (callable $livewire) => $livewire->record?->intern?->full_name ?? '-'),
 
-                            Placeholder::make('intern_nis')
+                            TextEntry::make('intern_nis')
                                 ->label('NIS / ID Magang')
-                                ->content(fn (callable $livewire) => $livewire->record?->intern?->nis ?? '-'),
+                                ->state(fn (callable $livewire) => $livewire->record?->intern?->nis ?? '-'),
 
-                            Placeholder::make('intern_company')
+                            TextEntry::make('intern_company')
                                 ->label('Badan Usaha')
-                                ->content(fn (callable $livewire) => $livewire->record?->intern?->company?->name ?? '-'),
+                                ->state(fn (callable $livewire) => $livewire->record?->intern?->company?->name ?? '-'),
 
-                            Placeholder::make('intern_division')
+                            TextEntry::make('intern_division')
                                 ->label('Divisi')
-                                ->content(fn (callable $livewire) => $livewire->record?->intern?->division?->name ?? '-'),
+                                ->state(fn (callable $livewire) => $livewire->record?->intern?->division?->name ?? '-'),
 
-                            Placeholder::make('intern_institution')
+                            TextEntry::make('intern_institution')
                                 ->label('Asal Institusi')
-                                ->content(fn (callable $livewire) => $livewire->record?->intern?->institution ?? '-'),
+                                ->state(fn (callable $livewire) => $livewire->record?->intern?->institution ?? '-'),
 
-                            Placeholder::make('intern_status')
+                            TextEntry::make('intern_status')
                                 ->label('Status Program Magang')
-                                ->content(fn (callable $livewire) => strtoupper($livewire->record?->intern?->status ?? '-')),
+                                ->state(fn (callable $livewire) => strtoupper($livewire->record?->intern?->status ?? '-')),
 
-                            Placeholder::make('intern_start')
+                            TextEntry::make('intern_start')
                                 ->label('Periode Magang')
-                                ->content(fn (callable $livewire) => $livewire->record?->intern?->start_date?->format('d M Y').' s/d '.$livewire->record?->intern?->end_date?->format('d M Y') ?? '-')
+                                ->state(fn (callable $livewire) => $livewire->record?->intern?->start_date?->format('d M Y').' s/d '.$livewire->record?->intern?->end_date?->format('d M Y') ?? '-')
                                 ->columnSpanFull(),
                         ]),
                     ]),
@@ -389,29 +405,29 @@ class UserResource extends Resource
                     ->visible(fn (callable $livewire) => $livewire->record !== null && static::detectProfileType($livewire->record) === 'freelancer')
                     ->schema([
                         Grid::make(2)->schema([
-                            Placeholder::make('freelancer_full_name')
+                            TextEntry::make('freelancer_full_name')
                                 ->label('Nama Lengkap')
-                                ->content(fn (callable $livewire) => $livewire->record?->freelancer?->full_name ?? '-'),
+                                ->state(fn (callable $livewire) => $livewire->record?->freelancer?->full_name ?? '-'),
 
-                            Placeholder::make('freelancer_number')
+                            TextEntry::make('freelancer_number')
                                 ->label('ID / No. Freelance')
-                                ->content(fn (callable $livewire) => $livewire->record?->freelancer?->freelancer_number ?? '-'),
+                                ->state(fn (callable $livewire) => $livewire->record?->freelancer?->freelancer_number ?? '-'),
 
-                            Placeholder::make('freelancer_company')
+                            TextEntry::make('freelancer_company')
                                 ->label('Badan Usaha')
-                                ->content(fn (callable $livewire) => $livewire->record?->freelancer?->company?->name ?? '-'),
+                                ->state(fn (callable $livewire) => $livewire->record?->freelancer?->company?->name ?? '-'),
 
-                            Placeholder::make('freelancer_division')
+                            TextEntry::make('freelancer_division')
                                 ->label('Divisi')
-                                ->content(fn (callable $livewire) => $livewire->record?->freelancer?->division?->name ?? '-'),
+                                ->state(fn (callable $livewire) => $livewire->record?->freelancer?->division?->name ?? '-'),
 
-                            Placeholder::make('freelancer_status')
+                            TextEntry::make('freelancer_status')
                                 ->label('Status Kontrak')
-                                ->content(fn (callable $livewire) => strtoupper($livewire->record?->freelancer?->status ?? '-')),
+                                ->state(fn (callable $livewire) => strtoupper($livewire->record?->freelancer?->status ?? '-')),
 
-                            Placeholder::make('freelancer_period')
+                            TextEntry::make('freelancer_period')
                                 ->label('Masa Kontrak Kerja')
-                                ->content(fn (callable $livewire) => $livewire->record?->freelancer?->start_date?->format('d M Y').' s/d '.$livewire->record?->freelancer?->end_date?->format('d M Y') ?? '-')
+                                ->state(fn (callable $livewire) => $livewire->record?->freelancer?->start_date?->format('d M Y').' s/d '.$livewire->record?->freelancer?->end_date?->format('d M Y') ?? '-')
                                 ->columnSpanFull(),
                         ]),
                     ]),
@@ -543,10 +559,11 @@ class UserResource extends Resource
                     ->state(fn (User $record): string => static::dataAccessSummary($record))
                     ->wrap(),
 
-                BadgeColumn::make('roles.name')
+                TextColumn::make('roles.name')
                     ->label('Role Akses')
+                    ->badge()
                     ->colors([
-                        'danger' => 'Superadmin',
+                        'danger' => User::superAdminRoleName(),
                         'warning' => 'Approver',
                         'info' => 'Employee',
                     ]),
@@ -556,15 +573,31 @@ class UserResource extends Resource
                     ->dateTime('d M Y H:i')
                     ->sortable(),
             ])
-            ->actions([
+            ->recordActions([
+                static::impersonateAction(),
                 EditAction::make(),
                 DeleteAction::make(),
             ])
-            ->bulkActions([
+            ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make(),
                 ]),
             ]);
+    }
+
+    /**
+     * "Masuk sebagai": who may use it and on which account is decided by User::canImpersonate() and
+     * User::canBeImpersonated().
+     */
+    public static function impersonateAction(): Impersonate
+    {
+        return Impersonate::make()
+            ->requiresConfirmation()
+            ->modalHeading(fn (User $record): string => __('filament-impersonate::action.modal_heading', ['name' => filament()->getUserName($record)]))
+            ->modalDescription(__('filament-impersonate::action.modal_description'))
+            ->modalSubmitActionLabel(__('filament-impersonate::action.modal_submit'))
+            ->redirectTo(fn (): string => filament()->getUrl())
+            ->backTo(fn (): string => static::getUrl('index'));
     }
 
     public static function getPages(): array

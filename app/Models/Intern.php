@@ -22,6 +22,8 @@ class Intern extends Model
         'nis',
         'full_name',
         'institution',
+        'major',
+        'position',
         'email',
         'phone',
         'start_date',

@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 /**
@@ -350,6 +351,10 @@ class DailyPerformanceTest extends TestCase
     {
         DataAccessService::flush();
         Sanctum::actingAs(User::query()->find(($user ?? $this->admin)->id));
+
+        // Permissions are read once and cached (the cache outlives a request in production): load them
+        // before counting, so only the request's own queries are compared.
+        app(PermissionRegistrar::class)->getPermissions();
 
         DB::flushQueryLog();
         DB::enableQueryLog();

@@ -27,7 +27,9 @@ class OutletTodayWidget extends TableWidget
 
     public static function canView(): bool
     {
-        return (bool) auth()->user()?->canManageWorkers();
+        $user = auth()->user();
+
+        return $user !== null && $user->can('View:OutletTodayWidget') && $user->canManageWorkers();
     }
 
     public function table(Table $table): Table

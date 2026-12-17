@@ -15,7 +15,12 @@
     ],
     "sail": false,
     "skills": [
+        "infer-conventions",
         "laravel-best-practices",
-        "tailwindcss-development"
+        "testing-best-practices",
+        "configuring-horizon",
+        "livewire-development",
+        "tailwindcss-development",
+        "filament-development"
     ]
 }

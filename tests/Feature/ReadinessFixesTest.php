@@ -16,6 +16,7 @@ use App\Services\AttendanceCheckService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class ReadinessFixesTest extends TestCase
@@ -27,8 +28,12 @@ class ReadinessFixesTest extends TestCase
         $company = Company::create(['name' => 'PT Ready', 'code' => 'PTRD', 'is_active' => true]);
         $division = Division::create(['company_id' => $company->id, 'name' => 'IT', 'code' => 'IT', 'is_active' => true]);
 
+        // A worker account always carries the Employee role, whose permissions open check-in, reports and the calendar.
+        $user = User::factory()->create();
+        $user->assignRole(Role::findOrCreate('Employee', 'web'));
+
         return Employee::create([
-            'user_id' => User::factory()->create()->id,
+            'user_id' => $user->id,
             'company_id' => $company->id,
             'division_id' => $division->id,
             'job_level_id' => JobLevel::create(['name' => 'Staff', 'level_number' => 1])->id,

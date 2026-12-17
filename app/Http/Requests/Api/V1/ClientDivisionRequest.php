@@ -22,10 +22,10 @@ class ClientDivisionRequest extends FormRequest
     public function authorize(): bool
     {
         if ($this->routeIs('api.v1.client.divisions.update')) {
-            $this->division = ClientAdminGate::division($this->user(), $this->route('id'));
+            $this->division = ClientAdminGate::division($this->user(), $this->route('id'), 'Update:Division');
             $this->company = $this->division->company;
         } else {
-            $this->company = ClientAdminGate::company($this->user(), $this->route('id'));
+            $this->company = ClientAdminGate::company($this->user(), $this->route('id'), 'Create:Division');
         }
 
         return true;

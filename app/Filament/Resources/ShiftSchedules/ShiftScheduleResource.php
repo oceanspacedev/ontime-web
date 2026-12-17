@@ -72,17 +72,17 @@ class ShiftScheduleResource extends Resource
 
     public static function canEdit(Model $record): bool
     {
-        return static::canManageWorkerRecord($record);
+        return static::canManageWorkerRecord($record, 'Update');
     }
 
     public static function canDelete(Model $record): bool
     {
-        return static::canManageWorkerRecord($record);
+        return static::canManageWorkerRecord($record, 'Delete');
     }
 
     public static function canDeleteAny(): bool
     {
-        return static::canManageWorkerData();
+        return static::canManageWorkerData('DeleteAny');
     }
 
     public static function getEloquentQuery(): Builder
@@ -189,7 +189,7 @@ class ShiftScheduleResource extends Resource
 
                 Filter::make('date_range')
                     ->label('Rentang Tanggal')
-                    ->schema([
+                    ->form([
                         DatePicker::make('from')->label('Dari'),
                         DatePicker::make('until')->label('Sampai'),
                     ])

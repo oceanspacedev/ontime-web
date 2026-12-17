@@ -2,6 +2,7 @@
 
 namespace App\Filament\Forms\Components;
 
+use App\Models\AppSetting;
 use Filament\Forms\Components\Field;
 
 class MapPickerField extends Field
@@ -43,5 +44,13 @@ class MapPickerField extends Field
     public function getLngField(): string
     {
         return $this->lngField;
+    }
+
+    /**
+     * Google Maps key for the map and address search (Pengaturan Sistem, else .env); null keeps OpenStreetMap.
+     */
+    public function getGoogleMapsKey(): ?string
+    {
+        return AppSetting::googleMapsApiKey();
     }
 }

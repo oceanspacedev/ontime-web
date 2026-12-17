@@ -4,8 +4,8 @@ namespace App\Http\Resources\Api\V1;
 
 use App\Models\Company;
 use App\Services\AnnualLeaveService;
+use App\Services\ApprovalFlowService;
 use App\Services\ClientAdminGate;
-use App\Services\DataAccessService;
 use App\Services\GeofenceService;
 use App\Support\StorageUrl;
 use App\Support\WasteReport;
@@ -30,8 +30,10 @@ class UserResource extends JsonResource
             'roles' => $this->getRoleNames(),
             'permissions' => $this->getAllPermissions()->pluck('name')->values(),
             'access' => [
-                'can_manage_team' => $this->resource->canManageWorkers(),
-                'is_coordinator' => DataAccessService::isCoordinator($this->resource),
+                // The Tim tab: schedules ("ViewAny:ShiftSchedule") for workers inside the data access.
+                'can_manage_team' => $this->resource->can('ViewAny:ShiftSchedule') && $this->resource->canManageWorkers(),
+                // The store coordinator's app: one approval settles every stage ("ApproveAllStages:Approval").
+                'is_coordinator' => ApprovalFlowService::closesAllStages($this->resource),
                 'waste_url' => WasteReport::urlFor($this->resource),
                 'client_admin' => collect(ClientAdminGate::permissions($this->resource))->only(['is_pic', 'can_manage_companies', 'can_manage_accounts'])->all(),
             ],

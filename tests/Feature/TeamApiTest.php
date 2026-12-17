@@ -11,10 +11,12 @@ use App\Models\Freelancer;
 use App\Models\Shift;
 use App\Models\ShiftSchedule;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 class TeamApiTest extends TestCase
@@ -216,6 +218,38 @@ class TeamApiTest extends TestCase
         $this->postJson("/api/v1/team/freelancers/{$this->outsider->id}/account")->assertNotFound();
     }
 
+    public function test_without_create_user_a_freelancer_is_added_without_an_account(): void
+    {
+        $this->revokeFromCoordinator('Create:User');
+
+        $this->postJson('/api/v1/team/freelancers', ['full_name' => 'Dafid Nugroho', 'phone' => '081298765432', 'company_location_id' => $this->luucaOutlet->id])
+            ->assertCreated()
+            ->assertJsonPath('message', 'Freelancer disimpan, tapi akun tidak dibuat karena Anda tidak memiliki izin membuat akun user.')
+            ->assertJsonPath('data.has_account', false)
+            ->assertJsonPath('account', null);
+
+        $this->postJson("/api/v1/team/freelancers/{$this->bayu->id}/account")
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Anda tidak memiliki izin membuat akun user.');
+
+        $this->assertSame(1, User::count(), 'Only the coordinator has an account.');
+        $this->assertNull($this->bayu->fresh()->user_id);
+    }
+
+    public function test_copying_a_week_needs_create_shift_schedule_like_the_panel(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-05 08:00:00'));
+        ShiftSchedule::create(['freelancer_id' => $this->bayu->id, 'date' => '2026-11-02', 'shift_id' => $this->jchickenMorning->id]);
+        $copy = ['from' => '2026-11-02', 'to' => '2026-11-09'];
+
+        $this->revokeFromCoordinator('Create:ShiftSchedule');
+        $this->postJson('/api/v1/team/schedules/copy', $copy)->assertForbidden();
+
+        Role::findByName('Koordinator', 'web')->givePermissionTo('Create:ShiftSchedule');
+        $this->revokeFromCoordinator('Update:ShiftSchedule');
+        $this->postJson('/api/v1/team/schedules/copy', $copy)->assertOk()->assertJsonPath('data.copied', 1);
+    }
+
     public function test_freelancers_end_and_come_back_with_the_same_account(): void
     {
         $user = User::factory()->create(['is_active' => true]);
@@ -239,5 +273,12 @@ class TeamApiTest extends TestCase
         $this->assertTrue($user->fresh()->is_active);
 
         $this->postJson("/api/v1/team/freelancers/{$this->outsider->id}/end")->assertNotFound();
+    }
+
+    private function revokeFromCoordinator(string $permission): void
+    {
+        Role::findByName('Koordinator', 'web')->revokePermissionTo($permission);
+        $this->coordinator->unsetRelation('roles')->unsetRelation('permissions');
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 }

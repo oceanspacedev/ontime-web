@@ -19,7 +19,7 @@ class ClientCompanyRequest extends FormRequest
         if ($this->route('id') === null) {
             ClientAdminGate::ensureCreatesCompanies($this->user());
         } else {
-            $this->company = ClientAdminGate::company($this->user(), $this->route('id'));
+            $this->company = ClientAdminGate::company($this->user(), $this->route('id'), 'Update:Company');
         }
 
         return true;

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ApprovalFlows;
 
+use App\Enums\SystemRole;
 use App\Filament\Concerns\ScopesToManagedCompanies;
 use App\Filament\Resources\ApprovalFlows\Pages\CreateApprovalFlow;
 use App\Filament\Resources\ApprovalFlows\Pages\EditApprovalFlow;
@@ -25,10 +26,10 @@ use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Spatie\Permission\Models\Role;
 use UnitEnum;
 
@@ -50,9 +51,37 @@ class ApprovalFlowResource extends Resource
 
     protected static ?int $navigationSort = 2;
 
+    /**
+     * The flows are kept per company, but their permissions are "Action:ApprovalFlow".
+     */
+    public static function permissionFor(string $action): string
+    {
+        return $action.':ApprovalFlow';
+    }
+
     public static function canViewAny(): bool
     {
         return static::canManageCompanyData();
+    }
+
+    public static function canCreate(): bool
+    {
+        return static::canManageCompanyData('Create');
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return static::canManageCompanyData('Update');
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canManageCompanyData('Delete');
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return static::canManageCompanyData('DeleteAny');
     }
 
     public static function getEloquentQuery(): Builder
@@ -117,13 +146,19 @@ class ApprovalFlowResource extends Resource
     }
 
     /**
-     * Only roles that can act on a stage; any other role would leave requests stuck there.
+     * Only roles that can act on a stage (they hold the approval inbox, "View:ApprovalSaya"); any other
+     * role would leave requests stuck there. The Superadmin is never a stage.
      *
      * @return array<string, string>
      */
     public static function approverRoleOptions(): array
     {
-        return Role::query()->whereIn('name', ApprovalFlowService::APPROVER_ROLES)->pluck('name', 'name')->all();
+        return Role::query()
+            ->where('name', '!=', SystemRole::Superadmin->value)
+            ->whereHas('permissions', fn (Builder $permissions) => $permissions->where('name', 'View:ApprovalSaya'))
+            ->orderBy('name')
+            ->pluck('name', 'name')
+            ->all();
     }
 
     /**
@@ -205,38 +240,45 @@ class ApprovalFlowResource extends Resource
                     ->searchable()
                     ->sortable(),
 
-                BadgeColumn::make('leave_steps')
+                TextColumn::make('leave_steps')
                     ->label('Tahap Cuti / Izin')
+                    ->badge()
                     ->state(fn (Company $record): string => $record->approvalFlows()->companyWide()->where('request_type', 'leave')->count().' Tahap')
                     ->color('info'),
 
-                BadgeColumn::make('overtime_steps')
+                TextColumn::make('overtime_steps')
                     ->label('Tahap Lembur')
+                    ->badge()
                     ->state(fn (Company $record): string => $record->approvalFlows()->companyWide()->where('request_type', 'overtime')->count().' Tahap')
                     ->color('warning'),
 
-                BadgeColumn::make('correction_steps')
+                TextColumn::make('correction_steps')
                     ->label('Tahap Koreksi Absensi')
+                    ->badge()
                     ->state(fn (Company $record): string => $record->approvalFlows()->companyWide()->where('request_type', 'correction')->count().' Tahap')
                     ->color('success'),
 
-                BadgeColumn::make('resignation_steps')
+                TextColumn::make('resignation_steps')
                     ->label('Tahap Pengunduran Diri')
+                    ->badge()
                     ->state(fn (Company $record): string => $record->approvalFlows()->companyWide()->where('request_type', 'resignation')->count().' Tahap')
                     ->color('danger'),
 
-                BadgeColumn::make('geofence_steps')
+                TextColumn::make('geofence_steps')
                     ->label('Tahap Luar Geofence')
+                    ->badge()
                     ->state(fn (Company $record): string => $record->approvalFlows()->companyWide()->where('request_type', 'geofence')->count().' Tahap')
                     ->color('warning'),
 
-                BadgeColumn::make('shift_swap_steps')
+                TextColumn::make('shift_swap_steps')
                     ->label('Tahap Tukar Shift')
+                    ->badge()
                     ->state(fn (Company $record): string => $record->approvalFlows()->companyWide()->where('request_type', 'shift_swap')->count().' Tahap')
                     ->color('info'),
 
-                BadgeColumn::make('staffing')
+                TextColumn::make('staffing')
                     ->label('Pemegang Tahap')
+                    ->badge()
                     ->state(function (Company $record): string {
                         $count = count(ApprovalFlowService::unstaffedStages($record));
 
@@ -247,7 +289,7 @@ class ApprovalFlowResource extends Resource
                         ->map(fn (array $stage): string => ApprovalFlowService::requestTypeLabel($stage['request_type'])." · {$stage['stage']} ({$stage['who']})")
                         ->implode("\n") ?: null),
             ])
-            ->actions([
+            ->recordActions([
                 EditAction::make()
                     ->label('Atur Alur Approval')
                     ->icon('heroicon-o-pencil-square'),

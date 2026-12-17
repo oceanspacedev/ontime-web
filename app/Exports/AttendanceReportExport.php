@@ -6,13 +6,14 @@ use App\Services\Attendance\LedgerQuery;
 use App\Services\AttendanceLedger;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
+use Maatwebsite\Excel\Concerns\Export;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 
 /**
  * The attendance report workbook: a recap grid (workers down, dates across) and the full detail list.
  * Both sheets show one reading of the attendance ledger ({@see AttendanceLedger}).
  */
-class AttendanceReportExport implements WithMultipleSheets
+class AttendanceReportExport implements Export, WithMultipleSheets
 {
     private readonly AttendanceReportData $data;
 

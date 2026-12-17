@@ -34,6 +34,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -59,9 +60,12 @@ class LaporanAbsensi extends Page implements HasForms, HasTable
 
     protected static ?int $navigationSort = 3;
 
-    public static function shouldRegisterNavigation(): bool
+    /**
+     * "View:LaporanAbsensi"; the report covers the user's own attendance and the workers in their data access.
+     */
+    public static function canAccess(): bool
     {
-        return ! DataAccessService::isCoordinator(auth()->user());
+        return (bool) auth()->user()?->can('View:LaporanAbsensi');
     }
 
     protected string $view = 'filament.pages.laporan-absensi';
@@ -340,14 +344,14 @@ class LaporanAbsensi extends Page implements HasForms, HasTable
                     ->label('Foto Check-In')
                     ->state(fn (Attendance $record): ?string => StorageUrl::for($record->check_in_photo))
                     ->square()
-                    ->size(40)
+                    ->imageSize(40)
                     ->defaultImageUrl(null),
 
                 ImageColumn::make('check_out_photo')
                     ->label('Foto Check-Out')
                     ->state(fn (Attendance $record): ?string => StorageUrl::for($record->check_out_photo))
                     ->square()
-                    ->size(40)
+                    ->imageSize(40)
                     ->defaultImageUrl(null),
 
                 TextColumn::make('lokasi_gps')
@@ -392,7 +396,7 @@ class LaporanAbsensi extends Page implements HasForms, HasTable
                     ->label('Keterangan')
                     ->state(fn (Attendance $record): string => $record->notes ?? ($record->is_corrected ? 'Koreksi Absensi' : '-')),
             ])
-            ->actions([
+            ->recordActions([
                 Action::make('viewPhoto')
                     ->label('Foto Selfie')
                     ->icon('heroicon-o-eye')
@@ -417,9 +421,10 @@ class LaporanAbsensi extends Page implements HasForms, HasTable
                     ->modalDescription('Apakah Anda yakin ingin menghapus data absensi ini? Setelah dihapus, status absensi user pada tanggal ini akan di-reset.')
                     // Recorded as an admin correction holding the deleted values.
                     ->using(fn (Attendance $record): bool => AttendanceResource::deleteWithAudit($record))
-                    ->visible(fn (): bool => (bool) auth()->user()?->hasAnyRole(['Superadmin', 'Admin'])),
+                    ->authorize(fn (Attendance $record): Response => AttendanceResource::getDeleteAuthorizationResponse($record))
+                    ->visible(fn (Attendance $record): bool => AttendanceResource::canDelete($record)),
             ])
-            ->bulkActions([
+            ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make()
                         ->label('Hapus Absensi Terpilih')
@@ -427,7 +432,9 @@ class LaporanAbsensi extends Page implements HasForms, HasTable
                         ->modalHeading('Hapus Absensi User Terpilih')
                         ->modalDescription('Apakah Anda yakin ingin menghapus semua data absensi terpilih?')
                         ->using(fn (Collection $records) => $records->each(fn (Attendance $record): bool => AttendanceResource::deleteWithAudit($record)))
-                        ->visible(fn (): bool => (bool) auth()->user()?->hasAnyRole(['Superadmin', 'Admin'])),
+                        ->authorize(fn (): Response => AttendanceResource::getDeleteAnyAuthorizationResponse())
+                        ->authorizeIndividualRecords(fn (Attendance $record): Response => AttendanceResource::getDeleteAuthorizationResponse($record))
+                        ->visible(fn (): bool => AttendanceResource::canDeleteAny()),
                 ]),
             ]);
     }

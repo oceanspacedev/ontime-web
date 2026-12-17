@@ -184,6 +184,7 @@ class MasterFaceApiTest extends TestCase
     public function test_account_without_a_worker_profile_cannot_set_a_profile_photo(): void
     {
         $admin = User::factory()->create();
+        $admin->assignRole('Admin');
         Sanctum::actingAs($admin);
 
         $this->postJson('/api/v1/attendance/master-face', ['photo' => UploadedFile::fake()->image('wajah.jpg', 300, 300)])

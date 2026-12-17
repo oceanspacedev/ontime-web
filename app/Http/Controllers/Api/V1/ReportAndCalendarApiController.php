@@ -27,6 +27,10 @@ class ReportAndCalendarApiController extends Controller
             return response()->json(['message' => 'Kalender cuti tim tidak tersedia untuk peserta magang.'], 403);
         }
 
+        if (! $request->user()->can('View:KalenderCuti')) {
+            return response()->json(['message' => 'Anda tidak memiliki akses ke kalender cuti tim.'], 403);
+        }
+
         $validated = $request->validate([
             'month' => ['nullable', 'integer', 'between:1,12'],
             'year' => ['nullable', 'integer', 'between:2000,2100'],
@@ -91,10 +95,14 @@ class ReportAndCalendarApiController extends Controller
     /**
      * The attendance report: the summary in distinct worker-days from the attendance ledger
      * ({@see AttendanceLedger::summary()}, the figures the team recap totals to) and the attendance rows of
-     * the same people, a page at a time.
+     * the same people, a page at a time. Open to the Laporan Absensi page ("View:LaporanAbsensi") and to
+     * whoever follows attendance records ("ViewAny:Attendance", the store coordinator's team recap).
      */
     public function laporanAbsensi(Request $request, AttendanceLedger $ledger): JsonResponse
     {
+        $user = $request->user();
+        abort_unless($user->can('View:LaporanAbsensi') || $user->can('ViewAny:Attendance'), 403, 'Anda tidak memiliki akses ke laporan absensi.');
+
         $validated = $request->validate([
             'start_date' => ['nullable', 'date_format:Y-m-d'],
             'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
@@ -109,7 +117,6 @@ class ReportAndCalendarApiController extends Controller
             return response()->json(['message' => 'Rentang tanggal maksimal 366 hari.', 'errors' => ['end_date' => ['Rentang tanggal maksimal 366 hari.']]], 422);
         }
 
-        $user = $request->user();
         // The rows follow the summary: workers in the user's data access, and whoever worked at an outlet in it.
         // A half-open range: the last day still matches where dates are stored with a time (SQLite).
         $query = DataAccessService::scopeWorkerOrOutletRecords(Attendance::query(), $user, Attendance::workerRelations())

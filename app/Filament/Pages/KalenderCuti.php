@@ -30,22 +30,16 @@ class KalenderCuti extends Page implements HasForms
 
     protected static ?int $navigationSort = 7;
 
-    public static function shouldRegisterNavigation(): bool
-    {
-        return ! DataAccessService::isCoordinator(auth()->user());
-    }
-
     protected string $view = 'filament.pages.kalender-cuti';
 
+    /**
+     * "View:KalenderCuti"; interns have no leave to plan with the team.
+     */
     public static function canAccess(): bool
     {
         $user = auth()->user();
 
-        if ($user?->intern !== null) {
-            return false;
-        }
-
-        return true;
+        return $user !== null && $user->intern === null && $user->can('View:KalenderCuti');
     }
 
     public ?int $selectedMonth = null;

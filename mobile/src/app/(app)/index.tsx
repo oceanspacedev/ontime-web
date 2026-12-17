@@ -8,7 +8,7 @@ import { Avatar, ErrorBanner, Group, IconButton, type IconName, LoadingView, Not
 import { useAccess } from '@/hooks/useAccess';
 import { useCurrentDate } from '@/hooks/useCurrentDate';
 import { useRefreshUser } from '@/hooks/useRefreshUser';
-import { approvalsApi, attendanceApi, requestsApi, teamApi, type User } from '@/lib/api';
+import { approvalsApi, attendanceApi, requestsApi, teamApi } from '@/lib/api';
 import { countPending } from '@/lib/approvals';
 import { greeting } from '@/lib/format';
 import { queryKeys } from '@/lib/queryClient';
@@ -47,14 +47,6 @@ function toRows(items: MenuItem[]): (MenuItem | null)[][] {
     rows.push(row);
   }
   return rows;
-}
-
-/**
- * Same rule as GET /kalender-cuti and the Kalender Cuti Tim page: any account with an intern profile
- * gets a 403, whatever its roles, so the menu item is hidden for it instead of opening a dead end.
- */
-function canSeeLeaveCalendar(user: Pick<User, 'intern'> | null): boolean {
-  return !user?.intern;
 }
 
 export default function HomeScreen() {
@@ -105,7 +97,7 @@ export default function HomeScreen() {
     ...(access.canRequestLeave ? [{ key: 'leave', label: 'Cuti / Izin', icon: 'sunny-outline', href: '/request/leave/new' } as MenuItem] : []),
     ...(access.canRequestOvertime ? [{ key: 'overtime', label: 'Lembur', icon: 'moon-outline', href: '/request/overtime/new' } as MenuItem] : []),
     ...(access.canRequestCorrection ? [{ key: 'correction', label: 'Koreksi', icon: 'create-outline', href: '/request/correction/new' } as MenuItem] : []),
-    ...(canSeeLeaveCalendar(user) ? [{ key: 'calendar', label: 'Kalender Cuti', icon: 'people-outline', href: '/calendar' } as MenuItem] : []),
+    ...(access.canSeeLeaveCalendar ? [{ key: 'calendar', label: 'Kalender Cuti', icon: 'people-outline', href: '/calendar' } as MenuItem] : []),
     // Team runners have Tim in the bar instead of Riwayat, so Riwayat stays reachable here.
     ...(access.canManageTeam && access.canUseAttendance ? [{ key: 'history', label: 'Riwayat', icon: 'calendar-outline', href: '/history' } as MenuItem] : []),
     ...(access.wasteUrl ? [{ key: 'waste', label: 'Waste', icon: 'trash-outline', href: { external: access.wasteUrl } } as MenuItem] : []),

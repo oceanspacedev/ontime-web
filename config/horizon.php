@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\RefuseDeactivatedAccount;
 use Illuminate\Support\Str;
 
 return [
@@ -17,7 +18,7 @@ return [
         Str::slug((string) env('APP_NAME', 'laravel'), '_').'_horizon:'
     ),
 
-    'middleware' => ['web'],
+    'middleware' => ['web', RefuseDeactivatedAccount::class],
 
     'waits' => [
         'redis:default' => 60,
@@ -51,7 +52,8 @@ return [
 
     'fast_termination' => false,
 
-    'memory_limit' => 64,
+    // Laravel 13 / Filament 5 boots at about 65-69 MB; a 64 MB cap makes the master restart in a loop.
+    'memory_limit' => 128,
 
     'defaults' => [
         'supervisor-1' => [
@@ -75,6 +77,13 @@ return [
                 'maxProcesses' => 5,
                 'balanceMaxShift' => 1,
                 'balanceCooldown' => 3,
+            ],
+        ],
+
+        // Horizon starts no worker for an APP_ENV without a block of its own.
+        'staging' => [
+            'supervisor-1' => [
+                'maxProcesses' => 3,
             ],
         ],
 

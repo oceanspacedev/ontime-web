@@ -15,7 +15,7 @@ class CreateFreelancer extends CreateRecord
         /** @var Freelancer $freelancer */
         $freelancer = $this->record;
 
-        if (($this->data['create_account'] ?? false) && ! $freelancer->user_id) {
+        if (($this->data['create_account'] ?? false) && ! $freelancer->user_id && (bool) auth()->user()?->can('Create:User')) {
             FreelanceResource::openAccount($freelancer);
         }
     }

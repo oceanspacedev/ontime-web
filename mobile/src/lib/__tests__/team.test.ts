@@ -19,6 +19,35 @@ function user(overrides: Partial<User>): User {
 }
 
 describe('deriveAccess', () => {
+  const crew = { full_name: 'Bayu', company: null } as unknown as User['freelancer'];
+
+  const internProfile = { full_name: 'Sari', institution: 'SMK', company: null } as unknown as User['intern'];
+
+  it('follows the permissions the server sends', () => {
+    const worker = deriveAccess(user({ roles: ['Freelancer'], freelancer: crew, permissions: ['View:AbsenHariIni', 'Create:LeaveRequest'] }));
+    expect([worker.canUseAttendance, worker.canRequestLeave, worker.canRequestOvertime, worker.canSeeLeaveCalendar, worker.canApprove]).toEqual([true, true, false, false, false]);
+
+    const locked = deriveAccess(user({ roles: ['Employee'], freelancer: crew, permissions: [] }));
+    expect([locked.canUseAttendance, locked.canRequestLeave, locked.canSeeLeaveCalendar, locked.canApprove]).toEqual([false, false, false, false]);
+
+    const internRoleOnly = deriveAccess(user({ roles: ['Intern'], permissions: ['View:KalenderCuti'] }));
+    expect(internRoleOnly.canSeeLeaveCalendar).toBe(true);
+    expect(deriveAccess(user({ roles: ['Admin'], intern: internProfile, permissions: ['View:KalenderCuti'] })).canSeeLeaveCalendar).toBe(false);
+
+    expect(deriveAccess(user({ roles: ['Koordinator'], permissions: ['ApproveAllStages:Approval'] })).canApprove).toBe(false);
+    expect(deriveAccess(user({ roles: ['Koordinator'], permissions: ['View:ApprovalSaya'] })).canApprove).toBe(true);
+    expect(deriveAccess(user({ roles: ['Approver'], permissions: [] })).canApprove).toBe(false);
+    expect(deriveAccess(user({ roles: ['Superadmin'], freelancer: crew, permissions: [] })).canUseAttendance).toBe(true);
+  });
+
+  it('falls back to the roles when the server sends no permissions', () => {
+    const worker = deriveAccess(user({ roles: ['Freelancer'], freelancer: crew, permissions: undefined }));
+    expect([worker.canUseAttendance, worker.canRequestLeave, worker.canSeeLeaveCalendar, worker.canApprove]).toEqual([true, true, true, false]);
+
+    expect(deriveAccess(user({ roles: ['Intern'], permissions: undefined })).canSeeLeaveCalendar).toBe(false);
+    expect(deriveAccess(user({ roles: ['Approver'], permissions: undefined })).canApprove).toBe(true);
+  });
+
   it('opens the Tim tab only when the server says the user runs a team', () => {
     expect(deriveAccess(user({ roles: ['Koordinator'], access: { can_manage_team: true, is_coordinator: true } })).canManageTeam).toBe(true);
     expect(deriveAccess(user({ roles: ['Employee'], access: { can_manage_team: false, is_coordinator: false } })).canManageTeam).toBe(false);
@@ -33,7 +62,8 @@ describe('deriveAccess', () => {
   });
 
   it('lets a coordinator approve requests', () => {
-    expect(deriveAccess(user({ roles: ['Koordinator'] })).canApprove).toBe(true);
+    expect(deriveAccess(user({ roles: ['Koordinator'], permissions: ['View:ApprovalSaya'] })).canApprove).toBe(true);
+    expect(deriveAccess(user({ roles: ['Koordinator'], permissions: undefined })).canApprove).toBe(true);
   });
 });
 

@@ -4,7 +4,7 @@ use App\Filament\Auth\Pages\EmailLogin;
 use App\Filament\Auth\Pages\PhoneLogin;
 use App\Http\Controllers\AppEmailLoginController;
 use App\Http\Controllers\AttendancePhotoController;
-use App\Http\Controllers\CoreSsoController;
+use App\Http\Controllers\GoogleMapsCheckController;
 use App\Http\Controllers\PanduanVideoController;
 use App\Http\Controllers\TeamRecapDownloadController;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -45,9 +45,6 @@ Route::get('app/email-login/{token}', AppEmailLoginController::class)
     ->where('token', '[A-Za-z0-9]{64}')
     ->name('app-login.link');
 
-Route::get('/auth/redirect', [CoreSsoController::class, 'redirect'])->name('sso.redirect');
-Route::get('/auth/callback', [CoreSsoController::class, 'callback'])->name('sso.callback');
-
 // Selfies for the panel's "Presensi Mandiri": the controller requires the panel (web guard) login and
 // answers with an upload token instead of the storage path (see App\Support\SelfieUploadToken).
 Route::post('/upload-selfie', [AttendancePhotoController::class, 'upload'])->name('upload.selfie');
@@ -57,6 +54,10 @@ Route::post('/upload-selfie', [AttendancePhotoController::class, 'upload'])->nam
 Route::get('/admin/panduan/video/{file}', PanduanVideoController::class)
     ->where('file', '[a-z0-9]+(?:-[a-z0-9]+)*\.(?:mp4|jpg)')
     ->name('panduan.video');
+
+// Hidden page where Pengaturan Sistem tries a Google Maps key from the panel's own address. The controller
+// checks the permission itself: there is no "login" route for the auth middleware to send a guest to.
+Route::get('/admin/pengaturan-sistem/tes-google-maps', GoogleMapsCheckController::class)->name('google-maps-check');
 
 // Monthly team recap for the app: a signed, short-lived link the phone's browser can open.
 Route::get('/exports/team-recap/{user}', TeamRecapDownloadController::class)

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EndLegacyImpersonationSession;
 use App\Services\UploadStorageException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -22,6 +23,9 @@ return Application::configure(basePath: dirname(__DIR__))
         if ($proxies !== '') {
             $middleware->trustProxies(at: $proxies === '*' ? '*' : array_map('trim', explode(',', $proxies)));
         }
+
+        // Livewire requests and the routes outside the panel; the panel lists the same middleware itself.
+        $middleware->web(append: [EndLegacyImpersonationSession::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

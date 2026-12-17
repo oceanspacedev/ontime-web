@@ -9,9 +9,14 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class StoreTeamFreelancerRequest extends FormRequest
 {
+    /**
+     * "Create:Freelancer" to add freelancers, for workers inside the data access.
+     */
     public function authorize(): bool
     {
-        return (bool) $this->user()?->canManageWorkers();
+        $user = $this->user();
+
+        return $user !== null && $user->can('Create:Freelancer') && $user->canManageWorkers();
     }
 
     /**

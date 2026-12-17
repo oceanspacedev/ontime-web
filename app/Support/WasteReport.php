@@ -4,12 +4,12 @@ namespace App\Support;
 
 use App\Models\Division;
 use App\Models\User;
-use App\Services\DataAccessService;
 use Illuminate\Support\Str;
 
 /**
- * Who gets the link to the CESA food waste report: coordinators, and crew whose division sits
- * under one of the F&B brands in services.cesa.waste_brands (JChicken, Momoyo, Luuca).
+ * Who gets the link to the CESA food waste report: accounts with "View:WasteReport" (the Koordinator
+ * by default; never the platform owner, who runs no outlet), and crew whose division sits under one of
+ * the F&B brands in services.cesa.waste_brands (JChicken, Momoyo, Luuca).
  */
 final class WasteReport
 {
@@ -21,7 +21,9 @@ final class WasteReport
             return null;
         }
 
-        return DataAccessService::isCoordinator($user) || self::worksAtWasteBrand($user) ? $url : null;
+        $seesReport = ! $user->isPlatformAdmin() && $user->can(RolePermissions::VIEW_WASTE_REPORT);
+
+        return $seesReport || self::worksAtWasteBrand($user) ? $url : null;
     }
 
     private static function worksAtWasteBrand(User $user): bool

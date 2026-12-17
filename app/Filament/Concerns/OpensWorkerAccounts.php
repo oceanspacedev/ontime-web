@@ -17,7 +17,7 @@ use InvalidArgumentException;
 /**
  * One-step account opening for workers: the email comes from their data, the password is random, and
  * WhatsApp sends both with the app store links. Only employees are asked for a role, since an employee
- * can also be an approver; interns and freelancers always get their own role.
+ * can also be an approver; interns and freelancers always get their own role. Needs "Create:User".
  */
 trait OpensWorkerAccounts
 {
@@ -29,7 +29,7 @@ trait OpensWorkerAccounts
             ->label('Buat Akun')
             ->icon(Heroicon::OutlinedUserPlus)
             ->color('success')
-            ->visible(fn (Employee|Intern|Freelancer $record): bool => ! $record->user_id)
+            ->visible(fn (Employee|Intern|Freelancer $record): bool => ! $record->user_id && (bool) auth()->user()?->can('Create:User'))
             ->modalHeading(fn (Employee|Intern|Freelancer $record): string => "Buat akun {$record->full_name}?")
             ->modalDescription(fn (Employee|Intern|Freelancer $record): string => static::accountSummary($record))
             ->modalWidth(Width::Medium)
@@ -46,6 +46,8 @@ trait OpensWorkerAccounts
             ] : [])
             ->requiresConfirmation(! $asksForRole)
             ->action(function (Employee|Intern|Freelancer $record, array $data): void {
+                abort_unless((bool) auth()->user()?->can('Create:User'), 403);
+
                 $role = $data['role'] ?? null;
                 abort_if($role !== null && ! array_key_exists($role, static::assignableRoleOptions()), 403);
 

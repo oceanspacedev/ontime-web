@@ -766,7 +766,9 @@ class OffScheduleCheckInTest extends TestCase
 
     public function test_cover_options_need_a_worker_profile(): void
     {
+        // An account that may open Absen Hari Ini (an Admin) but has no worker profile.
         $user = User::factory()->create(['is_active' => true]);
+        $user->assignRole('Admin');
         Sanctum::actingAs($user);
 
         $this->getJson('/api/v1/attendance/cover-options')->assertUnprocessable();

@@ -17,7 +17,9 @@ class EmployeeStatsWidget extends BaseWidget
 
     public static function canView(): bool
     {
-        return (bool) auth()->user()?->employee;
+        $user = auth()->user();
+
+        return $user?->employee !== null && $user->can('View:EmployeeStatsWidget');
     }
 
     protected function getStats(): array

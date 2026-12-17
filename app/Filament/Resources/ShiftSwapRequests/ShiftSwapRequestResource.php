@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ShiftSwapRequests;
 
+use App\Filament\Concerns\EnforcesResourceDeleteAuthorization;
 use App\Filament\Resources\ShiftSwapRequests\Pages\ManageShiftSwapRequests;
 use App\Models\ShiftSwapRequest;
 use App\Services\ApprovalFlowService;
@@ -25,6 +26,8 @@ use UnitEnum;
  */
 class ShiftSwapRequestResource extends Resource
 {
+    use EnforcesResourceDeleteAuthorization;
+
     protected static ?string $model = ShiftSwapRequest::class;
 
     protected static ?string $modelLabel = 'Tukar Shift';
@@ -39,11 +42,12 @@ class ShiftSwapRequestResource extends Resource
 
     protected static ?int $navigationSort = 6;
 
+    /**
+     * "ViewAny:ShiftSwapRequest" opens the list; which swaps it shows follows the data access.
+     */
     public static function canViewAny(): bool
     {
-        $user = auth()->user();
-
-        return $user !== null && ($user->hasAnyRole(ApprovalFlowService::INBOX_ROLES) || $user->canManageWorkers());
+        return (bool) auth()->user()?->can('ViewAny:ShiftSwapRequest');
     }
 
     public static function canCreate(): bool
@@ -57,6 +61,11 @@ class ShiftSwapRequestResource extends Resource
     }
 
     public static function canDelete(Model $record): bool
+    {
+        return false;
+    }
+
+    public static function canDeleteAny(): bool
     {
         return false;
     }

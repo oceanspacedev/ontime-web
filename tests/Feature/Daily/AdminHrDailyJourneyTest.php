@@ -189,14 +189,22 @@ class AdminHrDailyJourneyTest extends TestCase
         $this->assertSame([$this->alfaRetail->id], $companyIds);
     }
 
-    public function test_master_data_api_tertutup_bila_shield_belum_memberi_izin_ke_admin(): void
+    public function test_master_data_api_mengikuti_izin_yang_sama_dengan_panel(): void
     {
         Sanctum::actingAs($this->hrAdmin);
 
-        // API.md 4.1: master data for Admin is "Izin", not granted by the default seeder.
+        // Access follows permissions everywhere: the Admin's default "ViewAny:Employee" and "ViewAny:User"
+        // open the same lists in the API as in the panel, limited to their data access; Roles stays closed.
+        $this->getJson('/api/v1/master/employees')->assertOk();
+        $this->getJson('/api/v1/master/users')->assertOk();
+        $this->getJson('/api/v1/shield/roles')->assertForbidden();
+
+        $this->hrAdmin->roles->each(fn ($role) => $role->revokePermissionTo(['ViewAny:Employee', 'ViewAny:User']));
+        $this->hrAdmin->unsetRelation('roles');
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
         $this->getJson('/api/v1/master/employees')->assertForbidden();
         $this->getJson('/api/v1/master/users')->assertForbidden();
-        $this->getJson('/api/v1/shield/roles')->assertForbidden();
     }
 
     public function test_hr_mendaftarkan_karyawan_magang_dan_freelancer_baru_di_panel(): void

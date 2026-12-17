@@ -33,9 +33,12 @@ class ApprovalSaya extends Page
 
     protected string $view = 'filament.pages.approval-saya';
 
+    /**
+     * "View:ApprovalSaya"; which requests the inbox shows follows the approval flow and the data access.
+     */
     public static function canAccess(): bool
     {
-        return (bool) (auth()->user()?->hasAnyRole(['Approver', 'BOD', 'Superadmin']) || auth()->user()?->canManageWorkers());
+        return (bool) auth()->user()?->can('View:ApprovalSaya');
     }
 
     public function getPendingLeaveRequestsProperty(): Collection

@@ -25,6 +25,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /**
@@ -1144,7 +1145,10 @@ class AttendanceModesTest extends TestCase
 
     public function test_user_without_a_worker_profile_is_refused(): void
     {
-        Sanctum::actingAs(User::factory()->create());
+        // An account allowed to check in (here an Admin) but without a worker profile still has no one to check in as.
+        $user = User::factory()->create();
+        $user->assignRole(Role::findOrCreate('Admin', 'web'));
+        Sanctum::actingAs($user);
 
         $this->postJson(self::CHECK_IN_URL)
             ->assertStatus(422)

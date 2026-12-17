@@ -565,7 +565,9 @@ class ATTAProbeTest extends TestCase
             $this->assertSame(0, $this->rowsOf($worker));
         }
 
+        // An account that may open Absen Hari Ini (an Admin) but has no worker profile.
         $noProfile = User::factory()->create();
+        $noProfile->assignRole('Admin');
         Sanctum::actingAs($noProfile);
         $this->post(self::CHECK_IN_URL, ['photo' => UploadedFile::fake()->image('a.jpg')], ['Accept' => 'application/json'])->assertStatus(422);
 

@@ -3,24 +3,28 @@
 namespace App\Providers;
 
 use App\Enums\SystemRole;
+use App\Filament\Resources\ApprovalFlows\ApprovalFlowResource;
 use App\Models\User;
-use App\Services\Core\CoreSsoProvider;
 use App\Services\Face\BasicFaceVerifier;
 use App\Services\Face\CompreFaceVerifier;
 use App\Services\Face\FaceVerifier;
 use App\Services\SessionResolver;
+use App\Support\AuditedImpersonateManager;
 use App\Support\IdleApiTokens;
 use App\Support\ObservabilityAccess;
 use App\Support\StorageUrl;
+use BezhanSalleh\FilamentShield\Facades\FilamentShield;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Illuminate\Auth\Events\Validated;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
@@ -28,8 +32,10 @@ use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
-use Laravel\Socialite\Facades\Socialite;
 use Spatie\Permission\Models\Role;
+use STS\FilamentImpersonate\Events\EnterImpersonation;
+use STS\FilamentImpersonate\Events\LeaveImpersonation;
+use STS\FilamentImpersonate\ImpersonateManager;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -46,6 +52,9 @@ class AppServiceProvider extends ServiceProvider
         // of the request instead of being read again by each service that asks.
         $this->app->scoped(SessionResolver::class);
 
+        // Logs the end of an impersonation that the package ends silently (logout, new login).
+        $this->app->scoped(ImpersonateManager::class, AuditedImpersonateManager::class);
+
         $this->app->bind(FaceVerifier::class, fn (Application $app): FaceVerifier => match (config('services.face.driver')) {
             'compreface' => $app->make(CompreFaceVerifier::class),
             default => $app->make(BasicFaceVerifier::class),
@@ -56,6 +65,15 @@ class AppServiceProvider extends ServiceProvider
     {
         Model::preventLazyLoading(! app()->isProduction());
 
+        if (PHP_OS_FAMILY === 'Windows' && $this->app->runningInConsole()) {
+            ServeCommand::$passthroughVariables = array_values(array_unique([
+                ...ServeCommand::$passthroughVariables,
+                'TEMP',
+                'TMP',
+                'TMPDIR',
+            ]));
+        }
+
         ObservabilityAccess::register();
 
         foreach (config('filesystems.disks') as $name => $disk) {
@@ -65,7 +83,7 @@ class AppServiceProvider extends ServiceProvider
         }
 
         Gate::before(function ($user, string $ability) {
-            return $user->hasRole('Superadmin') ? true : null;
+            return $user instanceof User && $user->isPlatformAdmin() ? true : null;
         });
 
         // API tokens of deactivated accounts (for example after an approved resignation) or of accounts of
@@ -85,15 +103,9 @@ class AppServiceProvider extends ServiceProvider
             }
         });
 
-        if (class_exists(Socialite::class)) {
-            Socialite::extend('core', function ($app) {
-                $config = $app['config']['services.core'] ?? [];
-
-                return Socialite::buildProvider(CoreSsoProvider::class, $config);
-            });
-        }
-
         $this->protectSystemRoles();
+        $this->logImpersonation();
+        $this->nameApprovalFlowPermissions();
         $this->explainBlockedDeletions();
         $this->limitOtpLogin();
         $this->limitPasswordLogin();
@@ -145,20 +157,68 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * The application checks these roles by name, so they must not be renamed or deleted from
-     * the Roles page. Gate::before lets Superadmin past any RolePolicy, hence the model events.
+     * The application finds these roles by name and guard, so they must not be renamed, moved to another
+     * guard or deleted from the Roles page. Gate::before lets Superadmin past any RolePolicy, hence the
+     * model events.
      */
     private function protectSystemRoles(): void
     {
         Role::deleting(fn (Role $role): bool => ! SystemRole::isSystemRole($role->name));
 
         Role::updating(function (Role $role): void {
-            if ($role->isDirty('name') && SystemRole::isSystemRole((string) $role->getOriginal('name'))) {
+            if (! SystemRole::isSystemRole((string) $role->getOriginal('name'))) {
+                return;
+            }
+
+            if ($role->isDirty('name')) {
                 throw ValidationException::withMessages([
                     'data.name' => 'Nama role sistem tidak boleh diubah karena dipakai langsung oleh aplikasi.',
                 ]);
             }
+
+            if ($role->isDirty('guard_name')) {
+                throw ValidationException::withMessages([
+                    'data.guard_name' => 'Guard role sistem tidak boleh diubah karena dipakai langsung oleh aplikasi.',
+                ]);
+            }
         });
+    }
+
+    /**
+     * "Masuk sebagai" opens the panel as another account, so every start and end is written to the
+     * application log.
+     */
+    protected function logImpersonation(): void
+    {
+        Event::listen(EnterImpersonation::class, function (EnterImpersonation $event): void {
+            Log::info('Impersonation started.', [
+                'impersonator_id' => $event->impersonator->getAuthIdentifier(),
+                'impersonated_id' => $event->impersonated->getAuthIdentifier(),
+                'ip' => request()->ip(),
+            ]);
+        });
+
+        Event::listen(LeaveImpersonation::class, function (LeaveImpersonation $event): void {
+            Log::info('Impersonation ended.', [
+                'impersonator_id' => $event->impersonator->getAuthIdentifier(),
+                'impersonated_id' => $event->impersonated?->getAuthIdentifier(),
+                'ip' => request()->ip(),
+            ]);
+        });
+    }
+
+    /**
+     * Alur Persetujuan lists companies, so Shield would name its permissions "Action:Company" on the
+     * Roles page. The resource checks "Action:ApprovalFlow"; offer those names there instead.
+     */
+    private function nameApprovalFlowPermissions(): void
+    {
+        // $affix is null when Shield asks about a custom permission; null keeps Shield's own name.
+        FilamentShield::buildPermissionKeyUsing(
+            fn (string $entity, ?string $affix, string $case, string $separator): ?string => $entity === ApprovalFlowResource::class
+                ? FilamentShield::defaultPermissionKeyBuilder($affix, $separator, 'ApprovalFlow', $case)
+                : null,
+        );
     }
 
     /**
@@ -178,9 +238,11 @@ class AppServiceProvider extends ServiceProvider
         });
 
         DeleteBulkAction::configureUsing(function (DeleteBulkAction $action): void {
-            $action->missingBulkProcessingFailureNotificationMessage(
-                fn (int $failureCount): string => "{$failureCount} data tidak dihapus karena masih dipakai oleh data lain atau dilindungi sistem.",
-            );
+            $action
+                ->authorizeIndividualRecords()
+                ->missingBulkProcessingFailureNotificationMessage(
+                    fn (int $failureCount): string => "{$failureCount} data tidak dihapus karena masih dipakai oleh data lain atau dilindungi sistem.",
+                );
         });
     }
 }

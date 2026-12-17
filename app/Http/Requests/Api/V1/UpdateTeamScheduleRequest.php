@@ -9,9 +9,14 @@ use Illuminate\Validation\Rule;
 
 class UpdateTeamScheduleRequest extends FormRequest
 {
+    /**
+     * "Update:ShiftSchedule" to change schedules, for workers inside the data access.
+     */
     public function authorize(): bool
     {
-        return (bool) $this->user()?->canManageWorkers();
+        $user = $this->user();
+
+        return $user !== null && $user->can('Update:ShiftSchedule') && $user->canManageWorkers();
     }
 
     /**

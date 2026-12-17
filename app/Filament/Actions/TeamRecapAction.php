@@ -8,7 +8,8 @@ use Filament\Forms\Components\Select;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
- * Downloads the monthly team recap (one row per person per outlet) as Excel.
+ * Downloads the monthly team recap (one row per person per outlet) as Excel. Needs "ViewAny:Attendance"
+ * and workers in the user's data access.
  */
 class TeamRecapAction extends Action
 {
@@ -24,7 +25,7 @@ class TeamRecapAction extends Action
         $this->label('Export ke Excel')
             ->icon('heroicon-o-arrow-down-tray')
             ->color('gray')
-            ->visible(fn (): bool => (bool) auth()->user()?->canManageWorkers())
+            ->visible(fn (): bool => (bool) auth()->user()?->can('ViewAny:Attendance') && (bool) auth()->user()?->canManageWorkers())
             ->modalHeading('Export ke Excel')
             ->modalDescription('Per orang per outlet: hari terjadwal, masuk, tidak hadir, libur, cuti, terlambat, lupa absen pulang, sesi terlewat, serta jam terjadwal, jam normal, jam kerja, dan lembur (otomatis dan pengajuan).')
             ->modalSubmitActionLabel('Unduh Excel')

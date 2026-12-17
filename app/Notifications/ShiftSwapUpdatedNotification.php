@@ -22,7 +22,10 @@ class ShiftSwapUpdatedNotification extends Notification implements ShouldQueue
         public string $event,
         public string $title,
         public string $body,
-    ) {}
+    ) {
+        // Pushes have their own queue, so a large export on another one does not delay them.
+        $this->onQueue('notifications');
+    }
 
     /**
      * @return list<string>

@@ -1,3 +1,4 @@
+# Bagian bersama: sama di dnd-web, gais-web, helpdesk-web, lms-web dan ontime-web (kerangka Laravel 13).
 *.log
 .DS_Store
 .env
@@ -12,8 +13,6 @@
 /.phpunit.cache
 /.vscode
 /.zed
-/.agents
-/.claude
 /auth.json
 /node_modules
 /public/build
@@ -28,9 +27,15 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 
-# Documentation & Screenshots
+# Laravel Boost, sama di kelima repo: skill dan konfigurasi MCP ikut Git, berkas lokal agen lainnya tidak.
+/.agents/*
+!/.agents/mcp_config.json
+!/.agents/skills
+/.claude/*
+!/.claude/skills
+
+# Khusus ontime-web: dokumentasi dan screenshot.
 /Panduan_Penggunaan_OnTime.html
 /Panduan_Penggunaan_OnTime.pdf
 /screenshots/
 /scratch/
-

@@ -8,7 +8,6 @@ use App\Filament\Resources\OvertimeRequests\Pages\EditOvertimeRequest;
 use App\Filament\Resources\OvertimeRequests\Pages\ListOvertimeRequests;
 use App\Models\OvertimeRequest;
 use App\Services\ApprovalFlowService;
-use App\Services\DataAccessService;
 use App\Services\OvertimeRequestService;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -27,7 +26,6 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
-use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -54,39 +52,34 @@ class OvertimeRequestResource extends Resource
     protected static ?int $navigationSort = 3;
 
     /**
-     * Koordinators handle requests from Approval Saya, so the list stays out of their menu.
+     * "ViewAny" opens the list; which requests it shows follows the data access (visibleTo).
      */
-    public static function shouldRegisterNavigation(): bool
-    {
-        return ! DataAccessService::isCoordinator(auth()->user());
-    }
-
     public static function canViewAny(): bool
     {
-        return true;
+        return static::userCan('ViewAny');
     }
 
     public static function canCreate(): bool
     {
         $user = auth()->user();
 
-        // Requests belong to a worker profile; a role alone (e.g. BOD without employee data) cannot submit.
-        return (bool) ($user?->employee || $user?->intern || $user?->freelancer);
+        // Requests belong to a worker profile; a permission alone (e.g. BOD without employee data) cannot submit.
+        return static::userCan('Create') && (bool) ($user?->employee || $user?->intern || $user?->freelancer);
     }
 
     public static function canEdit(Model $record): bool
     {
-        return static::canManageWorkerRecord($record);
+        return static::canManageWorkerRecord($record, 'Update');
     }
 
     public static function canDelete(Model $record): bool
     {
-        return static::canManageWorkerRecord($record);
+        return static::canManageWorkerRecord($record, 'Delete');
     }
 
     public static function canDeleteAny(): bool
     {
-        return static::canManageWorkerData();
+        return static::canManageWorkerData('DeleteAny');
     }
 
     public static function getEloquentQuery(): Builder
@@ -220,8 +213,9 @@ class OvertimeRequestResource extends Resource
                     })
                     ->color(fn ($state, OvertimeRequest $record) => ($state && $state > $record->duration_minutes) ? 'warning' : 'currentColor'),
 
-                BadgeColumn::make('status')
+                TextColumn::make('status')
                     ->label('Status Request')
+                    ->badge()
                     ->colors([
                         'warning' => 'pending',
                         'success' => 'approved',
@@ -234,7 +228,7 @@ class OvertimeRequestResource extends Resource
                         default => $state,
                     }),
             ])
-            ->actions([
+            ->recordActions([
                 Action::make('lacakProgres')
                     ->label('Lacak Progres')
                     ->color('info')
@@ -365,7 +359,7 @@ class OvertimeRequestResource extends Resource
                 EditAction::make()->visible(fn (OvertimeRequest $record): bool => static::canEdit($record)),
                 DeleteAction::make()->visible(fn (OvertimeRequest $record): bool => static::canDelete($record)),
             ])
-            ->bulkActions([
+            ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make(),
                 ]),

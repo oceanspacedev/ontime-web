@@ -3,10 +3,10 @@
 Hak setiap akun di OnTime ditentukan oleh tiga hal:
 
 - **Klien** menentukan batas paling luar. Setiap badan usaha dan setiap akun (kecuali Superadmin) milik satu klien, dan tidak ada akses yang menembus klien lain.
-- **Role** menentukan apa yang boleh dilakukan, misalnya mengelola karyawan atau menyetujui cuti.
+- **Permission** (dicentang per role di halaman Roles) menentukan apa yang boleh dilakukan, misalnya membuka menu Karyawan, menambah divisi, atau menyetujui cuti. Kode tidak lagi mengecek nama role.
 - **Akses Data** menentukan untuk pekerja mana hak itu berlaku, di dalam kliennya.
 
-Aturan ini dipakai di semua tempat: panel admin, laporan, kalender, API mobile, import dan ekspor, serta hak menyetujui. Seluruh aturannya ada di `app/Services/DataAccessService.php`.
+Aturan ini dipakai di semua tempat: panel admin, laporan, kalender, API mobile, import dan ekspor, serta hak menyetujui. Jangkauan data ada di `app/Services/DataAccessService.php`, permission bawaan tiap role di `app/Support/RolePermissions.php`.
 
 ## Klien dan PIC
 
@@ -24,7 +24,7 @@ Aturan klien:
 - **Pilihan Badan Usaha atau Divisi** yang milik klien lain diabaikan.
 - **Tanpa klien:** badan usaha atau akun tanpa klien hanya saling melihat sesamanya, tidak pernah data klien mana pun.
 - **Data bersama:** Tingkat Jabatan, Posisi, dan Roles dipakai semua klien, jadi hanya Superadmin yang mengubahnya. Admin dan PIC memilih dari daftar itu.
-- **Horizon dan Log Viewer:** hanya Superadmin, karena menampilkan data semua klien.
+- **Horizon dan Log Viewer:** Horizon dan Log Viewer hanya untuk akun dengan jangkauan data penuh yang memegang permission `View:Horizon` / `View:LogViewer`; unduh dan hapus log butuh `Download:LogViewer` / `Delete:LogViewer`. Jangkauan data penuh hanya dimiliki Superadmin, karena isinya data semua klien. Tautannya ada di kaki sidebar panel.
 - **Dari aplikasi:** PIC dan Admin badan usaha juga mengatur Kebijakan absensi, Lokasi absensi, Badan usaha & divisi, serta Akun & akses dari aplikasi mobile, dengan aturan yang sama persis dengan panel web (`/api/v1/client/*`, lihat API.md 3.13). Alur Persetujuan, Master Shift, dan import/export tetap di web.
 
 ## Role
@@ -40,7 +40,33 @@ Aturan klien:
 | Intern | Seperti Employee, tanpa menu Kalender Cuti Tim dan tanpa cuti tahunan. |
 | Freelancer | Seperti Employee, tanpa cuti tahunan. |
 
-Nama role di atas dipakai langsung oleh kode, jadi tidak bisa diganti atau dihapus dari menu Roles.
+Fungsi di atas adalah permission **bawaan** tiap role. Semuanya bisa diubah di halaman Roles (hanya Superadmin, karena role dipakai bersama semua klien), dan role baru dengan nama apa pun bisa dibuat dengan centang sendiri. Role sistem di atas tidak bisa diganti nama atau dihapus.
+
+Halaman Roles hanya menawarkan kotak yang benar-benar dicek kode: enam aksi per menu (`ViewAny`, `View`, `Create`, `Update`, `Delete`, `DeleteAny`), halaman, widget, dan permission khusus di bawah. Kotak `Restore`, `ForceDelete`, `ForceDeleteAny`, `RestoreAny`, `Replicate`, dan `Reorder` tidak ada lagi karena tidak ada yang mengeceknya. Menu Klien tidak punya kotak (hanya Superadmin), dan untuk Penugasan Approver yang sudah pensiun hanya ada `ViewAny:Approver`, yang membuka daftar approver di API (`/master/approvers`) dan secara bawaan hanya dipegang Superadmin.
+
+Yang tetap tidak lewat permission:
+
+- **Role Superadmin memegang semua permission.** Itu dijaga perintah `php artisan permissions:sync-super-role` (langkah deploy setelah `migrate`): permission baru dibuat dan dipasang ke Superadmin, dan centang yang dilepas dari Superadmin di halaman Roles kembali. Role lain tidak disentuh.
+  - `php artisan permissions:prune-stale` menampilkan baris permission lama yang tidak lagi ditawarkan halaman Roles; baris itu baru dihapus bila dijalankan dengan `--force`, secara manual setelah daftarnya dibaca.
+  - `php artisan foundation:audit` mencetak data yang perlu dicek di server sebelum rilis (hanya membaca).
+- **Superadmin** adalah pemilik platform: lolos semua permission, satu-satunya yang melihat lintas klien (menu Klien, ringkasan platform, Horizon, Log Viewer, Roles; Horizon dan Log Viewer tetap butuh permission-nya, yang dipegang role Superadmin secara bawaan), dan satu-satunya yang mengubah Tingkat Jabatan dan Posisi bersama.
+- **Tahap persetujuan** yang memakai role di Alur Persetujuan tetap dicocokkan dengan role akun.
+- **Akun pekerja baru** otomatis mendapat role Employee, Intern, atau Freelancer sesuai jenisnya.
+
+Permission khusus (tab Custom di halaman Roles):
+
+| Permission | Arti | Bawaan |
+|---|---|---|
+| `ApproveAnyStage:Approval` | Memproses tahap persetujuan mana pun untuk pekerja dalam Akses Data | Admin, Koordinator |
+| `ApproveAllStages:Approval` | Satu persetujuan menutup semua tahap | Koordinator |
+| `FillActualDuration:OvertimeRequest` | Mengisi durasi lembur aktual | Admin, Koordinator, Approver, BOD |
+| `ManageAccess:User` | Mengatur Akses Data akun | Admin |
+| `Impersonate:User` | Masuk sebagai akun lain (lihat di bawah tabel ini) | Tidak ada (hanya Superadmin) |
+| `View:WasteReport` | Tautan laporan waste | Koordinator |
+| `Notify:TeamAttendance` | Pengingat tim yang belum absen | Koordinator |
+| `Assign:<Role>` | Boleh memberi role itu | PIC: Admin. Admin: Koordinator, BOD, Approver, Employee, Intern, Freelancer. Koordinator: BOD, Approver, Employee, Intern, Freelancer |
+
+Aksi **Masuk sebagai** di tabel Manajemen User dan di halaman Edit user hanya untuk akun yang memegang permission `Impersonate:User`; secara bawaan hanya Superadmin. Akun yang bisa dimasuki harus memenuhi semua syarat berikut: (1) bukan Superadmin; (2) bisa membuka panel: akunnya aktif, Klien-nya aktif, dan punya role; (3) jangkauan datanya berada di dalam jangkauan pelaku: pelaku selain Superadmin hanya bisa memasuki akun dari Klien yang sama, yang Akses Data-nya tidak lebih luas dari miliknya, dan yang data pekerjanya berada dalam Akses Data pelaku (akun tanpa data pekerja hanya untuk pelaku dengan Akses Data Semua); (4) semua permission akun itu, lewat role maupun langsung, juga dimiliki pelaku (Superadmin lolos semua permission, jadi syarat ini tidak diperiksa baginya). Setiap mulai dan akhir sesi dicatat di log aplikasi (`Impersonation started.` / `Impersonation ended.`) beserta ID pelaku, ID akun yang dimasuki, dan alamat IP, termasuk bila sesi berakhir karena logout. Tombol **Kembali ke akun saya** menolak pelaku yang akunnya sudah dihapus, dinonaktifkan, atau kehilangan permission-nya, lalu mengakhiri sesi. Semua tindakan selama sesi itu tercatat atas nama akun yang dimasuki; karena itu check in, check out, selfie, dan pendaftaran Foto Master Wajah di panel ditolak selama sesi tersebut. Permission ini hanya dikelola di sini: tidak dikirim ke Core dan tidak bisa diberikan atau dicabut lewat login SSO.
 
 ## Akses Data
 
@@ -53,9 +79,9 @@ Nama role di atas dipakai langsung oleh kode, jadi tidak bisa diganti atau dihap
 
 Aturan umum:
 
-- **Yang mengatur:** Superadmin, PIC, dan Admin, di menu Manajemen User, bagian Akses Data. Selain Superadmin, tidak boleh lebih luas dari akses sendiri.
-- **Akun tanpa profil pekerja** (mis. BOD atau Admin lain): hanya dikelola PIC atau Admin berakses Semua. Admin berakses Badan Usaha atau Divisi hanya mengelola akun pekerja di dalam aksesnya.
-- **Role yang bisa diberikan:** PIC memberi Admin, Koordinator, BOD, Approver, Employee, Intern, Freelancer; Admin memberi yang sama tanpa Admin. Superadmin, PIC, dan role tambahan hanya oleh Superadmin. Akun dengan role yang tidak bisa diberikan seseorang juga tidak bisa ia ubah.
+- **Yang mengatur:** akun dengan permission `ManageAccess:User` (bawaan Admin), di menu Manajemen User, bagian Akses Data. Selain Superadmin, tidak boleh lebih luas dari akses sendiri.
+- **Akun tanpa profil pekerja** (mis. BOD atau Admin lain): hanya dikelola akun berakses Semua (PIC selalu Semua). Akses Badan Usaha atau Divisi hanya menjangkau akun pekerja di dalam aksesnya.
+- **Role yang bisa diberikan:** mengikuti permission `Assign:<Role>`. Bawaan: PIC memberi Admin; Admin memberi Koordinator, BOD, Approver, Employee, Intern, Freelancer. Superadmin dan PIC hanya oleh Superadmin; role tambahan hanya oleh Superadmin kecuali diberi `Assign:` sendiri. Akun dengan role yang tidak bisa diberikan seseorang juga tidak bisa ia ubah.
 - **Reset password:** akun langsung keluar dari aplikasi di semua perangkat.
 - **Akun baru:** mulai dari Pribadi.
 - **Superadmin:** selalu Semua, apa pun pilihan di formnya.
@@ -72,7 +98,9 @@ Aturan umum:
 
 Akses Data tidak pernah menggantikan role. BOD dengan akses Semua tetap tidak bisa menyetujui tahap Approver.
 
-## Menu panel
+## Menu panel (permission bawaan)
+
+Tabel ini menunjukkan hasil permission bawaan. Menu muncul jika role akun punya permission lihat (`ViewAny:<Model>` untuk menu data, `View:<Halaman>` untuk halaman), lalu isinya dibatasi Akses Data. Permission yang sama berlaku di API mobile.
 
 | Menu | Superadmin | Admin | Approver dan BOD | Pekerja |
 |---|---|---|---|---|
@@ -89,7 +117,11 @@ Akses Data tidak pernah menggantikan role. BOD dengan akses Semua tetap tidak bi
 | Tingkat Jabatan, Posisi | Ya | Lihat saja | Tidak | Tidak |
 | Roles | Ya | Tidak | Tidak | Tidak |
 
-Admin tidak bisa memberi role Superadmin, PIC, atau Admin, dan tidak bisa mengubah akun Superadmin, PIC, atau Admin lain. PIC bisa memberi role Admin dan mengelola semua akun kliennya, kecuali akun PIC lain.
+Koordinator (bawaan): Freelance, Jadwal Shift, Master Shift, Data Absensi, Persetujuan Masuk, Kalender Cuti, dan Buat Akun crew; tanpa Karyawan, Magang, Manajemen User, pengaturan badan usaha, dan daftar pengajuan.
+
+Setiap menu bisa diberikan ke role lain dengan mencentangnya, mis. BOD mendapat Badan Usaha dan Divisi dengan `ViewAny:Company` dan `ViewAny:Division`. Menu pengaturan badan usaha hanya berisi data untuk Akses Data Semua atau Badan Usaha; menu pekerja untuk semua tingkat kecuali Pribadi.
+
+Admin tidak bisa memberi role Superadmin, PIC, atau Admin (tidak punya `Assign:Admin`), sehingga juga tidak bisa mengubah akun Superadmin, PIC, atau Admin lain. PIC bisa memberi role Admin dan mengelola semua akun kliennya, kecuali akun PIC lain.
 
 ## Alur persetujuan
 

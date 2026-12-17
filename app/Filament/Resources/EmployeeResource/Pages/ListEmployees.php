@@ -85,7 +85,7 @@ class ListEmployees extends ListRecords
                     deactivateMissing: (bool) ($data['deactivate_missing'] ?? false),
                     allowedCompanyIds: auth()->user()->manageableCompanyIds(),
                     tenantId: auth()->user()->isPlatformAdmin() ? (filled($data['tenant_id'] ?? null) ? (int) $data['tenant_id'] : null) : auth()->user()->tenant_id,
-                    createCompanies: DataAccessService::isTenantOwner(auth()->user()),
+                    createCompanies: DataAccessService::canCreateCompany(auth()->user()),
                 );
 
                 $this->notifyImportResult($result);

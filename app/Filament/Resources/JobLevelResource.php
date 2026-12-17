@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Concerns\EnforcesResourceDeleteAuthorization;
 use App\Filament\Resources\JobLevelResource\Pages;
 use App\Models\JobLevel;
 use BackedEnum;
@@ -21,6 +22,8 @@ use UnitEnum;
 
 class JobLevelResource extends Resource
 {
+    use EnforcesResourceDeleteAuthorization;
+
     protected static ?string $model = JobLevel::class;
 
     protected static ?string $modelLabel = 'Tingkat Jabatan';
@@ -33,35 +36,37 @@ class JobLevelResource extends Resource
 
     protected static ?int $navigationSort = 3;
 
+    /**
+     * Reference data for the whole group: "ViewAny:JobLevel" with workers in the user's data access.
+     */
     public static function canViewAny(): bool
     {
         $user = auth()->user();
 
-        // Reference data for the whole group: Superadmin, and the Admins (HR) who manage workers.
-        return (bool) ($user?->hasRole('Superadmin') || ($user?->hasRole('Admin') && $user->canManageWorkers()));
+        return $user !== null && $user->can('ViewAny:JobLevel') && $user->canManageWorkers();
     }
 
     /**
-     * Shared by every client, so only the platform Superadmin changes it; Admins pick from it.
+     * Shared by every client, so only the platform owner changes it, whatever the Roles page says.
      */
     public static function canCreate(): bool
     {
-        return (bool) auth()->user()?->hasRole('Superadmin');
+        return (bool) auth()->user()?->isPlatformAdmin();
     }
 
     public static function canEdit(Model $record): bool
     {
-        return (bool) auth()->user()?->hasRole('Superadmin');
+        return (bool) auth()->user()?->isPlatformAdmin();
     }
 
     public static function canDelete(Model $record): bool
     {
-        return (bool) auth()->user()?->hasRole('Superadmin');
+        return (bool) auth()->user()?->isPlatformAdmin();
     }
 
     public static function canDeleteAny(): bool
     {
-        return (bool) auth()->user()?->hasRole('Superadmin');
+        return (bool) auth()->user()?->isPlatformAdmin();
     }
 
     public static function form(Schema $schema): Schema
@@ -104,11 +109,11 @@ class JobLevelResource extends Resource
                     ->sortable(),
             ])
             ->defaultSort('level_order', 'asc')
-            ->actions([
+            ->recordActions([
                 EditAction::make(),
                 DeleteAction::make(),
             ])
-            ->bulkActions([
+            ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make(),
                 ]),

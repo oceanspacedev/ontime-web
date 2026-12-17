@@ -19,9 +19,9 @@ class CreateResignation extends CreateRecord
     {
         $user = auth()->user();
 
-        // Superadmin and Admin may file for an employee inside their data access; everyone else only for themself.
+        // "Update:Resignation" files for an employee inside the data access; everyone else only for themself.
         $onBehalf = filled($data['employee_id'] ?? null)
-            && $user?->canManageWorker(Employee::query()->find($data['employee_id']));
+            && ResignationResource::canFileFor(Employee::query()->find($data['employee_id']));
 
         if (! $onBehalf) {
             $data['employee_id'] = $user?->employee?->id;

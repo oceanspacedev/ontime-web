@@ -52,11 +52,12 @@ export interface Access {
 }
 
 /**
- * Mirrors section 4.1 of API.md: roles decide the menu, a worker profile unlocks presensi and
- * requests, and `permissions` only matter for accounts that are not plain workers.
+ * Mirrors section 4.1 of API.md: a worker profile unlocks presensi and requests, and the permissions the
+ * server checks decide each menu. A server that sends no `permissions` list falls back to the roles.
  */
 export function deriveAccess(user: User | null): Access {
   const roles = user?.roles ?? [];
+  const hasServerPermissions = Array.isArray(user?.permissions);
   const permissions = new Set(user?.permissions ?? []);
   const hasRole = (role: string) => roles.includes(role);
   const hasPermission = (permission: string) => permissions.has(permission);
@@ -69,8 +70,8 @@ export function deriveAccess(user: User | null): Access {
   const profileKind: ProfileKind | null = user?.employee ? 'employee' : user?.intern ? 'intern' : user?.freelancer ? 'freelancer' : null;
   const hasProfile = profileKind !== null;
 
-  // Workers get their forms by role; other accounts need the matching Shield permission plus a profile.
-  const requestAllowed = (permission: string) => hasProfile && (isWorkerRole || isSuperadmin || hasPermission(permission));
+  const permitted = (legacyRule: boolean, ...names: string[]) => isSuperadmin || (hasServerPermissions ? names.some(hasPermission) : legacyRule);
+  const requestAllowed = (permission: string) => hasProfile && permitted(isWorkerRole || hasPermission(permission), permission);
 
   // Annual leave is granted per employee by HR; interns and freelancers never have it.
   const hasAnnualLeave = profileKind === 'employee' && user?.employee?.has_annual_leave === true;
@@ -85,13 +86,13 @@ export function deriveAccess(user: User | null): Access {
     profileKind,
     profileName: profile?.full_name ?? user?.name ?? '',
     company: profile?.company ?? null,
-    canUseAttendance: hasProfile,
+    canUseAttendance: hasProfile && permitted(true, 'View:AbsenHariIni'),
     canRequestLeave: requestAllowed('Create:LeaveRequest'),
     canRequestOvertime: requestAllowed('Create:OvertimeRequest'),
     canRequestCorrection: requestAllowed('Create:AttendanceCorrection'),
     canResign: profileKind === 'employee' && requestAllowed('Create:Resignation'),
-    canSeeLeaveCalendar: !hasRole('Intern') || isApproverRole,
-    canApprove: isApproverRole,
+    canSeeLeaveCalendar: !user?.intern && permitted(!hasRole('Intern') || isApproverRole, 'View:KalenderCuti'),
+    canApprove: permitted(isApproverRole, 'View:ApprovalSaya'),
     canManageTeam: user?.access?.can_manage_team === true,
     isCoordinator: user?.access?.is_coordinator === true,
     wasteUrl: user?.access?.waste_url ?? null,
