@@ -47,7 +47,7 @@ class Probe_overtime_BUGOVT3Test extends TestCase
     {
         Sanctum::actingAs($this->makeWorker());
 
-        $this->postJson('/api/v1/overtime-requests', ['date' => '2026-11-10', 'start_time' => '17:00', 'end_time' => '18:00', 'reason' => 'Stok opname'])
+        $this->postJson('/api/v1/overtime-requests', ['date' => today()->toDateString(), 'start_time' => '17:00', 'end_time' => '18:00', 'reason' => 'Stok opname'])
             ->assertCreated();
 
         $this->assertSame(60, OvertimeRequest::sole()->duration_minutes);
@@ -59,7 +59,7 @@ class Probe_overtime_BUGOVT3Test extends TestCase
 
         Livewire::test(CreateOvertimeRequest::class)
             ->fillForm([
-                'date' => '2026-11-10',
+                'date' => today()->toDateString(),
                 'start_time' => '17:00',
                 'end_time' => '18:00',
                 'reason' => 'Stok opname',

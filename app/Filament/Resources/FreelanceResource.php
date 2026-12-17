@@ -27,7 +27,6 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
-use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -296,8 +295,9 @@ class FreelanceResource extends Resource
                     ->date('d M Y')
                     ->sortable(),
 
-                BadgeColumn::make('status')
+                TextColumn::make('status')
                     ->label('Status')
+                    ->badge()
                     ->colors([
                         'success' => 'active',
                         'info' => 'completed',
@@ -341,7 +341,7 @@ class FreelanceResource extends Resource
                         'terminated' => 'Berhenti',
                     ]),
             ])
-            ->actions([
+            ->recordActions([
                 static::createAccountAction(),
 
                 ...static::contractActions(),
@@ -378,7 +378,7 @@ class FreelanceResource extends Resource
                 EditAction::make(),
                 static::workerDeleteAction(),
             ])
-            ->bulkActions([
+            ->toolbarActions([
                 BulkActionGroup::make([
                     static::workerDeleteBulkAction(),
                 ]),

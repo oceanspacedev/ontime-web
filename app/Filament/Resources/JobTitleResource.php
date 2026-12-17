@@ -183,11 +183,11 @@ class JobTitleResource extends Resource
                     ->label('Divisi')
                     ->options(fn (): array => static::tenantDivisionOptions()),
             ])
-            ->actions([
+            ->recordActions([
                 EditAction::make(),
                 DeleteAction::make(),
             ])
-            ->bulkActions([
+            ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make(),
                 ]),

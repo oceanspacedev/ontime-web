@@ -194,11 +194,11 @@ class CompanyLocationResource extends Resource
                 TernaryFilter::make('is_active')
                     ->label('Status Aktif'),
             ])
-            ->actions([
+            ->recordActions([
                 EditAction::make(),
                 static::guardLastGpsLocation(DeleteAction::make()),
             ])
-            ->bulkActions([
+            ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make()
                         ->before(function (DeleteBulkAction $action, Collection $records): void {

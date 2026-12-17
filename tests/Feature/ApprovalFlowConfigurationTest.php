@@ -109,12 +109,13 @@ class ApprovalFlowConfigurationTest extends TestCase
     public function test_leave_request_is_not_saved_when_no_approval_flow_is_configured(): void
     {
         $this->actingAs($this->employeeUser);
+        $date = today()->toDateString();
 
         Livewire::test(CreateLeaveRequest::class)
             ->fillForm([
                 'leave_type' => 'permission',
-                'start_date' => '2026-11-09',
-                'end_date' => '2026-11-09',
+                'start_date' => $date,
+                'end_date' => $date,
                 'reason' => 'Urusan keluarga',
             ])
             ->call('create')

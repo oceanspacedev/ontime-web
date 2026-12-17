@@ -343,14 +343,14 @@ class LaporanAbsensi extends Page implements HasForms, HasTable
                     ->label('Foto Check-In')
                     ->state(fn (Attendance $record): ?string => StorageUrl::for($record->check_in_photo))
                     ->square()
-                    ->size(40)
+                    ->imageSize(40)
                     ->defaultImageUrl(null),
 
                 ImageColumn::make('check_out_photo')
                     ->label('Foto Check-Out')
                     ->state(fn (Attendance $record): ?string => StorageUrl::for($record->check_out_photo))
                     ->square()
-                    ->size(40)
+                    ->imageSize(40)
                     ->defaultImageUrl(null),
 
                 TextColumn::make('lokasi_gps')
@@ -395,7 +395,7 @@ class LaporanAbsensi extends Page implements HasForms, HasTable
                     ->label('Keterangan')
                     ->state(fn (Attendance $record): string => $record->notes ?? ($record->is_corrected ? 'Koreksi Absensi' : '-')),
             ])
-            ->actions([
+            ->recordActions([
                 Action::make('viewPhoto')
                     ->label('Foto Selfie')
                     ->icon('heroicon-o-eye')
@@ -422,7 +422,7 @@ class LaporanAbsensi extends Page implements HasForms, HasTable
                     ->using(fn (Attendance $record): bool => AttendanceResource::deleteWithAudit($record))
                     ->visible(fn (): bool => (bool) auth()->user()?->can('Delete:Attendance')),
             ])
-            ->bulkActions([
+            ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make()
                         ->label('Hapus Absensi Terpilih')

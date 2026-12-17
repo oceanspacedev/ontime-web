@@ -167,11 +167,11 @@ class DivisionResource extends Resource
                 TernaryFilter::make('is_active')
                     ->label('Status Aktif'),
             ])
-            ->actions([
+            ->recordActions([
                 EditAction::make(),
                 DeleteAction::make(),
             ])
-            ->bulkActions([
+            ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make(),
                 ]),

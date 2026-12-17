@@ -30,7 +30,6 @@ use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
-use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -314,8 +313,9 @@ class EmployeeResource extends Resource
                     ->label('Posisi')
                     ->searchable(),
 
-                BadgeColumn::make('status')
+                TextColumn::make('status')
                     ->label('Status')
+                    ->badge()
                     ->colors([
                         'success' => 'active',
                         'danger' => 'inactive',
@@ -389,7 +389,7 @@ class EmployeeResource extends Resource
                     // Most rows are resigned history; start with the people who still work here.
                     ->default('active'),
             ])
-            ->actions([
+            ->recordActions([
                 static::createAccountAction(),
                 Action::make('deleteUser')
                     ->label('Hapus Akun')
@@ -413,7 +413,7 @@ class EmployeeResource extends Resource
                 EditAction::make(),
                 static::workerDeleteAction(),
             ])
-            ->bulkActions([
+            ->toolbarActions([
                 BulkActionGroup::make([
                     BulkAction::make('assignDefaultShift')
                         ->label('Atur Shift Default')

@@ -57,11 +57,12 @@ class RoleAccessAndApiTest extends TestCase
     {
         ApprovalFlow::create(['company_id' => $this->company->id, 'request_type' => 'leave', 'step_number' => 1, 'step_order' => 1, 'name' => 'BOD', 'approver_type' => 'role', 'approver_role' => 'BOD']);
         $approver = $this->makeEmployeeUser('Approver');
+        $date = today()->toDateString();
 
         $this->actingAs($approver);
 
         Livewire::test(CreateLeaveRequest::class)
-            ->fillForm(['leave_type' => 'permission', 'start_date' => '2026-11-09', 'end_date' => '2026-11-09', 'reason' => 'Urusan keluarga'])
+            ->fillForm(['leave_type' => 'permission', 'start_date' => $date, 'end_date' => $date, 'reason' => 'Urusan keluarga'])
             ->call('create')
             ->assertHasNoFormErrors();
 

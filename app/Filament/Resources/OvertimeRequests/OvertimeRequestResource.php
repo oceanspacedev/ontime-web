@@ -26,7 +26,6 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
-use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -214,8 +213,9 @@ class OvertimeRequestResource extends Resource
                     })
                     ->color(fn ($state, OvertimeRequest $record) => ($state && $state > $record->duration_minutes) ? 'warning' : 'currentColor'),
 
-                BadgeColumn::make('status')
+                TextColumn::make('status')
                     ->label('Status Request')
+                    ->badge()
                     ->colors([
                         'warning' => 'pending',
                         'success' => 'approved',
@@ -228,7 +228,7 @@ class OvertimeRequestResource extends Resource
                         default => $state,
                     }),
             ])
-            ->actions([
+            ->recordActions([
                 Action::make('lacakProgres')
                     ->label('Lacak Progres')
                     ->color('info')
@@ -359,7 +359,7 @@ class OvertimeRequestResource extends Resource
                 EditAction::make()->visible(fn (OvertimeRequest $record): bool => static::canEdit($record)),
                 DeleteAction::make()->visible(fn (OvertimeRequest $record): bool => static::canDelete($record)),
             ])
-            ->bulkActions([
+            ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make(),
                 ]),

@@ -32,7 +32,6 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
@@ -331,8 +330,9 @@ class AttendanceResource extends Resource
                     })
                     ->sortable(query: fn (Builder $query, string $direction) => $query),
 
-                BadgeColumn::make('worker_type')
+                TextColumn::make('worker_type')
                     ->label('Tipe')
+                    ->badge()
                     ->state(function (Attendance $record): string {
                         if ($record->employee_id) {
                             return 'Karyawan';
@@ -406,8 +406,9 @@ class AttendanceResource extends Resource
                     ->state(fn (Attendance $record): string => 'Jadwal '.((int) ($record->schedule_sequence ?: 1)).((int) $record->segment === 2 ? ' · bagian 2' : ''))
                     ->toggleable(isToggledHiddenByDefault: true),
 
-                BadgeColumn::make('status')
+                TextColumn::make('status')
                     ->label('Status')
+                    ->badge()
                     ->formatStateUsing(fn (AttendanceStatus $state): string => $state->getLabel())
                     ->color(fn (AttendanceStatus $state): string => $state->getColor()),
 
@@ -416,8 +417,9 @@ class AttendanceResource extends Resource
                     ->formatStateUsing(fn (?int $state): string => $state ? "{$state} mnt" : '—')
                     ->sortable(),
 
-                BadgeColumn::make('is_out_of_bounds')
+                TextColumn::make('is_out_of_bounds')
                     ->label('Geofence')
+                    ->badge()
                     ->state(fn (Attendance $record): string => $record->is_out_of_bounds ? 'Luar Geofence' : 'Normal')
                     ->color(fn (Attendance $record): string => $record->is_out_of_bounds ? 'warning' : 'gray'),
 
@@ -530,13 +532,13 @@ class AttendanceResource extends Resource
                     ->query(fn (Builder $query) => $query->where('is_mock_location', true))
                     ->toggle(),
             ])
-            ->actions([
+            ->recordActions([
                 ViewAction::make(),
                 EditAction::make()->label('Override'),
                 static::scheduleCorrectionAction(),
                 DeleteAction::make()->using(fn (Attendance $record): bool => static::deleteWithAudit($record)),
             ])
-            ->bulkActions([
+            ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make()->using(fn (Collection $records) => $records->each(fn (Attendance $record): bool => static::deleteWithAudit($record))),
                 ]),

@@ -21,7 +21,6 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
-use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -163,8 +162,9 @@ class ApproverResource extends Resource
                     ->sortable()
                     ->searchable(),
 
-                BadgeColumn::make('level')
+                TextColumn::make('level')
                     ->label('Tahap / Level')
+                    ->badge()
                     ->sortable()
                     ->formatStateUsing(fn ($state) => "Tahap {$state}"),
             ])
@@ -177,11 +177,11 @@ class ApproverResource extends Resource
                     ->label('Divisi')
                     ->relationship('division', 'name'),
             ])
-            ->actions([
+            ->recordActions([
                 EditAction::make(),
                 DeleteAction::make(),
             ])
-            ->bulkActions([
+            ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make(),
                 ]),

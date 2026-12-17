@@ -189,7 +189,7 @@ class ShiftScheduleResource extends Resource
 
                 Filter::make('date_range')
                     ->label('Rentang Tanggal')
-                    ->schema([
+                    ->form([
                         DatePicker::make('from')->label('Dari'),
                         DatePicker::make('until')->label('Sampai'),
                     ])

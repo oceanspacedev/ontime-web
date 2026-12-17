@@ -31,7 +31,6 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
-use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -210,8 +209,9 @@ class AttendanceCorrectionResource extends Resource
                     ->placeholder('-')
                     ->toggleable(),
 
-                BadgeColumn::make('status')
+                TextColumn::make('status')
                     ->label('Status Request')
+                    ->badge()
                     ->colors([
                         'warning' => 'pending',
                         'success' => 'approved',
@@ -224,7 +224,7 @@ class AttendanceCorrectionResource extends Resource
                         default => $state,
                     }),
             ])
-            ->actions([
+            ->recordActions([
                 Action::make('lacakProgres')
                     ->label('Lacak Progres')
                     ->color('info')
@@ -318,7 +318,7 @@ class AttendanceCorrectionResource extends Resource
                 EditAction::make()->visible(fn (AttendanceCorrection $record): bool => static::canEdit($record)),
                 DeleteAction::make()->visible(fn (AttendanceCorrection $record): bool => static::canDelete($record)),
             ])
-            ->bulkActions([
+            ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make(),
                 ]),

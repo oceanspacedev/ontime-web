@@ -106,11 +106,11 @@ class JobLevelResource extends Resource
                     ->sortable(),
             ])
             ->defaultSort('level_order', 'asc')
-            ->actions([
+            ->recordActions([
                 EditAction::make(),
                 DeleteAction::make(),
             ])
-            ->bulkActions([
+            ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make(),
                 ]),

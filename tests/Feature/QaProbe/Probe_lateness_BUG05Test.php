@@ -101,8 +101,8 @@ class Probe_lateness_BUG05Test extends TestCase
     public function test_no_roster_check_in_with_a_cover_shift_is_judged_against_that_shift(): void
     {
         $shift = Shift::create(['company_id' => $this->company->id, 'name' => 'Pagi', 'start_time' => '08:00', 'end_time' => '16:00', 'late_tolerance_minutes' => 0]);
-        $worker = $this->freelancer();
         $this->travelTo(Carbon::parse('2026-11-16 08:16:00'));
+        $worker = $this->freelancer();
         Sanctum::actingAs(User::findOrFail($worker->user_id));
         $this->postJson('/api/v1/attendance/check-in', ['cover_shift_id' => $shift->id])->assertSuccessful();
         $row = Attendance::where('freelancer_id', $worker->id)->firstOrFail();

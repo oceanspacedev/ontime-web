@@ -26,7 +26,6 @@ use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -241,38 +240,45 @@ class ApprovalFlowResource extends Resource
                     ->searchable()
                     ->sortable(),
 
-                BadgeColumn::make('leave_steps')
+                TextColumn::make('leave_steps')
                     ->label('Tahap Cuti / Izin')
+                    ->badge()
                     ->state(fn (Company $record): string => $record->approvalFlows()->companyWide()->where('request_type', 'leave')->count().' Tahap')
                     ->color('info'),
 
-                BadgeColumn::make('overtime_steps')
+                TextColumn::make('overtime_steps')
                     ->label('Tahap Lembur')
+                    ->badge()
                     ->state(fn (Company $record): string => $record->approvalFlows()->companyWide()->where('request_type', 'overtime')->count().' Tahap')
                     ->color('warning'),
 
-                BadgeColumn::make('correction_steps')
+                TextColumn::make('correction_steps')
                     ->label('Tahap Koreksi Absensi')
+                    ->badge()
                     ->state(fn (Company $record): string => $record->approvalFlows()->companyWide()->where('request_type', 'correction')->count().' Tahap')
                     ->color('success'),
 
-                BadgeColumn::make('resignation_steps')
+                TextColumn::make('resignation_steps')
                     ->label('Tahap Pengunduran Diri')
+                    ->badge()
                     ->state(fn (Company $record): string => $record->approvalFlows()->companyWide()->where('request_type', 'resignation')->count().' Tahap')
                     ->color('danger'),
 
-                BadgeColumn::make('geofence_steps')
+                TextColumn::make('geofence_steps')
                     ->label('Tahap Luar Geofence')
+                    ->badge()
                     ->state(fn (Company $record): string => $record->approvalFlows()->companyWide()->where('request_type', 'geofence')->count().' Tahap')
                     ->color('warning'),
 
-                BadgeColumn::make('shift_swap_steps')
+                TextColumn::make('shift_swap_steps')
                     ->label('Tahap Tukar Shift')
+                    ->badge()
                     ->state(fn (Company $record): string => $record->approvalFlows()->companyWide()->where('request_type', 'shift_swap')->count().' Tahap')
                     ->color('info'),
 
-                BadgeColumn::make('staffing')
+                TextColumn::make('staffing')
                     ->label('Pemegang Tahap')
+                    ->badge()
                     ->state(function (Company $record): string {
                         $count = count(ApprovalFlowService::unstaffedStages($record));
 
@@ -283,7 +289,7 @@ class ApprovalFlowResource extends Resource
                         ->map(fn (array $stage): string => ApprovalFlowService::requestTypeLabel($stage['request_type'])." · {$stage['stage']} ({$stage['who']})")
                         ->implode("\n") ?: null),
             ])
-            ->actions([
+            ->recordActions([
                 EditAction::make()
                     ->label('Atur Alur Approval')
                     ->icon('heroicon-o-pencil-square'),

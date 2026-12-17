@@ -351,7 +351,7 @@ class CompanyResource extends Resource
                 TernaryFilter::make('is_active')
                     ->label('Status Aktif'),
             ])
-            ->actions([
+            ->recordActions([
                 Action::make('managePolicy')
                     ->label('Kebijakan Absensi')
                     ->icon('heroicon-o-cog-6-tooth')
@@ -508,7 +508,7 @@ class CompanyResource extends Resource
                 EditAction::make(),
                 DeleteAction::make(),
             ])
-            ->bulkActions([
+            ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make()->authorizeIndividualRecords(),
                 ]),

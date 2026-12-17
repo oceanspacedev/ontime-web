@@ -21,17 +21,16 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
-use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -368,33 +367,33 @@ class UserResource extends Resource
                     ->visible(fn (callable $livewire) => $livewire->record !== null && static::detectProfileType($livewire->record) === 'intern')
                     ->schema([
                         Grid::make(2)->schema([
-                            Placeholder::make('intern_full_name')
+                            TextEntry::make('intern_full_name')
                                 ->label('Nama Lengkap')
-                                ->content(fn (callable $livewire) => $livewire->record?->intern?->full_name ?? '-'),
+                                ->state(fn (callable $livewire) => $livewire->record?->intern?->full_name ?? '-'),
 
-                            Placeholder::make('intern_nis')
+                            TextEntry::make('intern_nis')
                                 ->label('NIS / ID Magang')
-                                ->content(fn (callable $livewire) => $livewire->record?->intern?->nis ?? '-'),
+                                ->state(fn (callable $livewire) => $livewire->record?->intern?->nis ?? '-'),
 
-                            Placeholder::make('intern_company')
+                            TextEntry::make('intern_company')
                                 ->label('Badan Usaha')
-                                ->content(fn (callable $livewire) => $livewire->record?->intern?->company?->name ?? '-'),
+                                ->state(fn (callable $livewire) => $livewire->record?->intern?->company?->name ?? '-'),
 
-                            Placeholder::make('intern_division')
+                            TextEntry::make('intern_division')
                                 ->label('Divisi')
-                                ->content(fn (callable $livewire) => $livewire->record?->intern?->division?->name ?? '-'),
+                                ->state(fn (callable $livewire) => $livewire->record?->intern?->division?->name ?? '-'),
 
-                            Placeholder::make('intern_institution')
+                            TextEntry::make('intern_institution')
                                 ->label('Asal Institusi')
-                                ->content(fn (callable $livewire) => $livewire->record?->intern?->institution ?? '-'),
+                                ->state(fn (callable $livewire) => $livewire->record?->intern?->institution ?? '-'),
 
-                            Placeholder::make('intern_status')
+                            TextEntry::make('intern_status')
                                 ->label('Status Program Magang')
-                                ->content(fn (callable $livewire) => strtoupper($livewire->record?->intern?->status ?? '-')),
+                                ->state(fn (callable $livewire) => strtoupper($livewire->record?->intern?->status ?? '-')),
 
-                            Placeholder::make('intern_start')
+                            TextEntry::make('intern_start')
                                 ->label('Periode Magang')
-                                ->content(fn (callable $livewire) => $livewire->record?->intern?->start_date?->format('d M Y').' s/d '.$livewire->record?->intern?->end_date?->format('d M Y') ?? '-')
+                                ->state(fn (callable $livewire) => $livewire->record?->intern?->start_date?->format('d M Y').' s/d '.$livewire->record?->intern?->end_date?->format('d M Y') ?? '-')
                                 ->columnSpanFull(),
                         ]),
                     ]),
@@ -406,29 +405,29 @@ class UserResource extends Resource
                     ->visible(fn (callable $livewire) => $livewire->record !== null && static::detectProfileType($livewire->record) === 'freelancer')
                     ->schema([
                         Grid::make(2)->schema([
-                            Placeholder::make('freelancer_full_name')
+                            TextEntry::make('freelancer_full_name')
                                 ->label('Nama Lengkap')
-                                ->content(fn (callable $livewire) => $livewire->record?->freelancer?->full_name ?? '-'),
+                                ->state(fn (callable $livewire) => $livewire->record?->freelancer?->full_name ?? '-'),
 
-                            Placeholder::make('freelancer_number')
+                            TextEntry::make('freelancer_number')
                                 ->label('ID / No. Freelance')
-                                ->content(fn (callable $livewire) => $livewire->record?->freelancer?->freelancer_number ?? '-'),
+                                ->state(fn (callable $livewire) => $livewire->record?->freelancer?->freelancer_number ?? '-'),
 
-                            Placeholder::make('freelancer_company')
+                            TextEntry::make('freelancer_company')
                                 ->label('Badan Usaha')
-                                ->content(fn (callable $livewire) => $livewire->record?->freelancer?->company?->name ?? '-'),
+                                ->state(fn (callable $livewire) => $livewire->record?->freelancer?->company?->name ?? '-'),
 
-                            Placeholder::make('freelancer_division')
+                            TextEntry::make('freelancer_division')
                                 ->label('Divisi')
-                                ->content(fn (callable $livewire) => $livewire->record?->freelancer?->division?->name ?? '-'),
+                                ->state(fn (callable $livewire) => $livewire->record?->freelancer?->division?->name ?? '-'),
 
-                            Placeholder::make('freelancer_status')
+                            TextEntry::make('freelancer_status')
                                 ->label('Status Kontrak')
-                                ->content(fn (callable $livewire) => strtoupper($livewire->record?->freelancer?->status ?? '-')),
+                                ->state(fn (callable $livewire) => strtoupper($livewire->record?->freelancer?->status ?? '-')),
 
-                            Placeholder::make('freelancer_period')
+                            TextEntry::make('freelancer_period')
                                 ->label('Masa Kontrak Kerja')
-                                ->content(fn (callable $livewire) => $livewire->record?->freelancer?->start_date?->format('d M Y').' s/d '.$livewire->record?->freelancer?->end_date?->format('d M Y') ?? '-')
+                                ->state(fn (callable $livewire) => $livewire->record?->freelancer?->start_date?->format('d M Y').' s/d '.$livewire->record?->freelancer?->end_date?->format('d M Y') ?? '-')
                                 ->columnSpanFull(),
                         ]),
                     ]),
@@ -560,8 +559,9 @@ class UserResource extends Resource
                     ->state(fn (User $record): string => static::dataAccessSummary($record))
                     ->wrap(),
 
-                BadgeColumn::make('roles.name')
+                TextColumn::make('roles.name')
                     ->label('Role Akses')
+                    ->badge()
                     ->colors([
                         'danger' => User::superAdminRoleName(),
                         'warning' => 'Approver',
@@ -573,12 +573,12 @@ class UserResource extends Resource
                     ->dateTime('d M Y H:i')
                     ->sortable(),
             ])
-            ->actions([
+            ->recordActions([
                 static::impersonateAction(),
                 EditAction::make(),
                 DeleteAction::make(),
             ])
-            ->bulkActions([
+            ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make(),
                 ]),

@@ -29,7 +29,6 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
-use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -219,8 +218,9 @@ class LeaveRequestResource extends Resource
                     })
                     ->sortable(query: fn (Builder $query, string $direction) => $query),
 
-                BadgeColumn::make('leave_type')
+                TextColumn::make('leave_type')
                     ->label('Jenis Cuti')
+                    ->badge()
                     ->colors([
                         'info' => 'annual_leave',
                         'warning' => 'permission',
@@ -242,8 +242,9 @@ class LeaveRequestResource extends Resource
                     ->label('Durasi')
                     ->formatStateUsing(fn ($state) => "{$state} Hari"),
 
-                BadgeColumn::make('status')
+                TextColumn::make('status')
                     ->label('Status Request')
+                    ->badge()
                     ->colors([
                         'warning' => 'pending',
                         'success' => 'approved',
@@ -256,7 +257,7 @@ class LeaveRequestResource extends Resource
                         default => $state,
                     }),
             ])
-            ->actions([
+            ->recordActions([
                 Action::make('lacakProgres')
                     ->label('Lacak Progres')
                     ->color('info')
@@ -350,7 +351,7 @@ class LeaveRequestResource extends Resource
                 EditAction::make()->visible(fn (LeaveRequest $record): bool => static::canEdit($record)),
                 DeleteAction::make()->visible(fn (LeaveRequest $record): bool => static::canDelete($record)),
             ])
-            ->bulkActions([
+            ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make(),
                 ]),
