@@ -131,7 +131,8 @@ export interface User {
   master_face_photo: string | null;
   master_face_verified_at: string | null;
   roles: RoleName[];
-  permissions: string[];
+  /** Every permission the account holds; without it the app falls back to the roles. */
+  permissions?: string[];
   /** Missing on servers older than the team feature. */
   access?: UserAccess;
   employee: EmployeeProfile | null;

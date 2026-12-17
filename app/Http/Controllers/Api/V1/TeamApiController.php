@@ -233,7 +233,7 @@ class TeamApiController extends Controller
      */
     public function copySchedules(Request $request, ScheduleCopyService $copies): JsonResponse
     {
-        $user = $this->manager($request, 'Update:ShiftSchedule');
+        $user = $this->manager($request, 'Create:ShiftSchedule');
         $data = $request->validate([
             'from' => ['required', 'date_format:Y-m-d'],
             'to' => ['required', 'date_format:Y-m-d'],
@@ -328,6 +328,14 @@ class TeamApiController extends Controller
             'status' => 'active',
         ]));
 
+        if (! $user->can('Create:User')) {
+            return response()->json([
+                'message' => 'Freelancer disimpan, tapi akun tidak dibuat karena Anda tidak memiliki izin membuat akun user.',
+                'data' => $this->freelancerData($freelancer->fresh(['division'])),
+                'account' => null,
+            ], 201);
+        }
+
         try {
             $account = $this->accounts->createAccount($freelancer);
         } catch (InvalidArgumentException $exception) {
@@ -347,7 +355,9 @@ class TeamApiController extends Controller
 
     public function createFreelancerAccount(Request $request, int $id): JsonResponse
     {
-        $freelancer = $this->findWorker($this->manager($request, 'Update:Freelancer'), 'freelancer', $id);
+        $user = $this->manager($request, 'Update:Freelancer');
+        abort_unless($user->can('Create:User'), 403, 'Anda tidak memiliki izin membuat akun user.');
+        $freelancer = $this->findWorker($user, 'freelancer', $id);
 
         if ($freelancer->user_id) {
             return response()->json(['message' => 'Freelancer ini sudah punya akun.'], 409);

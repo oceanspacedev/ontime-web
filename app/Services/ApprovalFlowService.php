@@ -609,8 +609,13 @@ class ApprovalFlowService
         $isOwnRequest = $workerProfile?->user_id !== null && (int) $workerProfile->user_id === (int) $user->id;
 
         // A requester may act on an intermediate stage that matches their own role (for example a BOD
-        // at the BOD stage), but never on the final stage: someone else must give the last approval.
+        // at the BOD stage), but never on the final stage: someone else must give the last approval. One
+        // whose approval settles every remaining stage would give that final approval too.
         if ($isOwnRequest) {
+            if (self::closesAllStages($user)) {
+                return false;
+            }
+
             $hasLaterStep = $loadedSteps
                 ? $loadedSteps->contains(fn (ApprovalRequestStep $candidate): bool => (int) $candidate->step_order > $currentStepOrder)
                 : $requestModel->approvalSteps()->where('step_order', '>', $currentStepOrder)->exists();
@@ -682,7 +687,9 @@ class ApprovalFlowService
 
             $currentStepOrder = (int) ($request->current_step ?? 1);
             $maxSteps = (int) $request->approvalSteps()->max('step_order');
-            $closesAllStages = self::closesAllStages($user);
+            $workerProfile = $this->workerOf($request);
+            $isOwnRequest = $workerProfile?->user_id !== null && (int) $workerProfile->user_id === (int) $user->id;
+            $closesAllStages = ! $isOwnRequest && self::closesAllStages($user);
             $isFinalApproval = $closesAllStages || $currentStepOrder >= $maxSteps;
 
             if ($request instanceof LeaveRequest && $isFinalApproval) {

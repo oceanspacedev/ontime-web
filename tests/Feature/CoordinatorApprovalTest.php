@@ -10,8 +10,10 @@ use App\Models\Freelancer;
 use App\Models\LeaveRequest;
 use App\Models\User;
 use App\Services\ApprovalFlowService;
+use App\Support\RolePermissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -80,6 +82,46 @@ class CoordinatorApprovalTest extends TestCase
         $this->expectException(ValidationException::class);
 
         $this->service->approveStep($leave, $this->coordinator());
+    }
+
+    public function test_a_requester_whose_approval_settles_every_stage_cannot_approve_their_own_request(): void
+    {
+        $company = Company::create(['name' => 'PT Toko', 'code' => 'PTK', 'is_active' => true]);
+        $store = Division::create(['company_id' => $company->id, 'name' => 'Outlet', 'is_active' => true]);
+        foreach (['Kepala Toko', 'BOD'] as $index => $role) {
+            ApprovalFlow::create(['company_id' => $company->id, 'request_type' => 'leave', 'step_number' => $index + 1, 'step_order' => $index + 1, 'name' => $role, 'approver_type' => 'role', 'approver_role' => $role]);
+        }
+        Permission::findOrCreate(RolePermissions::APPROVE_ALL_STAGES, 'web');
+        Role::findOrCreate('Kepala Toko', 'web')->givePermissionTo(RolePermissions::APPROVE_ALL_STAGES);
+
+        $storeHead = User::factory()->create();
+        $storeHead->assignRole('Freelancer', 'Kepala Toko');
+        $storeHead->grantDataAccess(DataScope::Divisions, divisionIds: [$store->id]);
+        $worker = Freelancer::create(['user_id' => $storeHead->id, 'company_id' => $company->id, 'division_id' => $store->id, 'full_name' => 'Kepala Toko', 'status' => 'active']);
+        $leave = LeaveRequest::create([
+            'freelancer_id' => $worker->id,
+            'leave_type' => 'sick',
+            'start_date' => now()->addDays(2)->toDateString(),
+            'end_date' => now()->addDays(2)->toDateString(),
+            'days_count' => 1,
+            'reason' => 'Sakit',
+            'status' => 'pending',
+        ]);
+        $this->service->generateSteps($leave, 'leave');
+        $leave->refresh();
+
+        $this->assertFalse($storeHead->hasPermissionTo(RolePermissions::APPROVE_ANY_STAGE));
+        $this->assertTrue(ApprovalFlowService::closesAllStages($storeHead));
+        $this->assertFalse($this->service->isUserAuthorizedToApprove($leave, $storeHead));
+
+        try {
+            $this->service->approveStep($leave, $storeHead);
+            $this->fail('A requester whose approval settles every stage approved their own request.');
+        } catch (ValidationException) {
+        }
+
+        $this->assertSame('pending', $leave->refresh()->status instanceof \BackedEnum ? $leave->status->value : $leave->status);
+        $this->assertSame(0, $leave->approvalSteps()->where('status', '!=', 'pending')->count());
     }
 
     private function coordinator(): User

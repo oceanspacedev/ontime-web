@@ -418,6 +418,8 @@ class EmployeeResource extends Resource
                     BulkAction::make('assignDefaultShift')
                         ->label('Atur Shift Default')
                         ->icon('heroicon-o-clock')
+                        ->visible(fn (): bool => static::canManageWorkerData('Update'))
+                        ->authorize(fn (): bool => static::canManageWorkerData('Update'))
                         ->schema([
                             Select::make('shift_id')
                                 ->label('Shift')
@@ -429,6 +431,9 @@ class EmployeeResource extends Resource
                                 ->searchable(),
                         ])
                         ->action(function (Collection $records, array $data): void {
+                            abort_unless(static::canManageWorkerData('Update'), 403);
+                            $records = $records->filter(fn (Employee $employee): bool => static::canManageWorkerProfile($employee, 'Update'));
+
                             $shift = filled($data['shift_id'] ?? null) ? Shift::query()->find($data['shift_id']) : null;
                             abort_if($shift && ! static::canPlaceInCompany($shift->company_id), 403);
 
@@ -449,6 +454,8 @@ class EmployeeResource extends Resource
                     BulkAction::make('setAnnualLeave')
                         ->label('Atur Cuti Tahunan')
                         ->icon('heroicon-o-calendar-days')
+                        ->visible(fn (): bool => static::canManageWorkerData('Update'))
+                        ->authorize(fn (): bool => static::canManageWorkerData('Update'))
                         ->schema([
                             Toggle::make('has_annual_leave')
                                 ->label('Berhak cuti tahunan')
@@ -465,6 +472,9 @@ class EmployeeResource extends Resource
                                 ->visible(fn (Get $get): bool => (bool) $get('has_annual_leave')),
                         ])
                         ->action(function (Collection $records, array $data): void {
+                            abort_unless(static::canManageWorkerData('Update'), 403);
+                            $records = $records->filter(fn (Employee $employee): bool => static::canManageWorkerProfile($employee, 'Update'));
+
                             $eligible = (bool) ($data['has_annual_leave'] ?? false);
                             $quota = $eligible && filled($data['annual_leave_quota'] ?? null) ? (int) $data['annual_leave_quota'] : null;
 

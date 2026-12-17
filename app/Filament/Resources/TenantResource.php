@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Concerns\EnforcesResourceDeleteAuthorization;
 use App\Filament\Resources\TenantResource\Pages;
 use App\Models\Tenant;
 use App\Services\InternCertificate;
@@ -35,6 +36,8 @@ use UnitEnum;
  */
 class TenantResource extends Resource
 {
+    use EnforcesResourceDeleteAuthorization;
+
     protected static ?string $model = Tenant::class;
 
     protected static ?string $modelLabel = 'Klien';

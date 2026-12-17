@@ -36,12 +36,23 @@ trait ResolvesWorkerPlacement
     }
 
     /**
-     * Stop when an existing record is placed outside the importing user's data access.
+     * Stop when a row matches an existing record placed outside the importing user's data access, or the
+     * user may only add workers ("Create:…" without "Update:…").
      */
     protected function guardExistingRecord(Model $record): void
     {
-        if ($record->exists && ! $this->importingUser()?->canManageWorker($record)) {
+        if (! $record->exists) {
+            return;
+        }
+
+        $user = $this->importingUser();
+
+        if (! $user?->canManageWorker($record)) {
             $this->failRow('Data ini terdaftar di badan usaha atau divisi di luar akses Anda.');
+        }
+
+        if (! $user->can('Update:'.class_basename($record))) {
+            $this->failRow('Anda tidak memiliki izin untuk mengubah data yang sudah ada.');
         }
     }
 

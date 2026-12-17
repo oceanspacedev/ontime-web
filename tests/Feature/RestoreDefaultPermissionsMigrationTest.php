@@ -23,6 +23,10 @@ class RestoreDefaultPermissionsMigrationTest extends TestCase
 
     private const MIGRATION = 'migrations/2026_12_06_120000_restore_default_permissions_of_system_roles.php';
 
+    private const GRANT_MIGRATION = 'migrations/2026_12_01_130140_grant_default_permissions_to_roles.php';
+
+    private const REQUEST_UPDATES = ['Update:LeaveRequest', 'Update:OvertimeRequest', 'Update:AttendanceCorrection'];
+
     private const NEW_PERMISSIONS = [
         'View:Horizon', 'View:LogViewer', 'Download:LogViewer', 'Delete:LogViewer',
         'ViewAny:Holiday', 'ViewAny:CompanyPolicy',
@@ -144,8 +148,77 @@ class RestoreDefaultPermissionsMigrationTest extends TestCase
         $this->assertSame([], array_values(array_diff(self::NEW_PERMISSIONS, Permission::query()->pluck('name')->all())));
     }
 
-    private function runMigration(): void
+    public function test_the_grant_drops_the_stray_assign_bod_before_creating_assign_bod_under_a_case_insensitive_collation(): void
     {
-        (require database_path(self::MIGRATION))->up();
+        // As on a database from before the grant: "Assign:BOD" does not exist yet, the Roles page saved
+        // "Assign:Bod", and the names are unique regardless of case like under MySQL's default collation.
+        $correct = Permission::findByName('Assign:BOD');
+        DB::table('role_has_permissions')->where('permission_id', $correct->id)->delete();
+        $correct->delete();
+        $stray = Permission::create(['name' => 'Assign:Bod', 'guard_name' => 'web']);
+        Role::findByName(SystemRole::Admin->value)->givePermissionTo($stray);
+        DB::statement('CREATE UNIQUE INDEX permissions_name_guard_nocase ON permissions (name COLLATE NOCASE, guard_name)');
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $this->runMigration(self::GRANT_MIGRATION);
+        $this->runMigration();
+
+        $names = Permission::query()->where('guard_name', 'web')->pluck('name')->all();
+        $this->assertNotContains('Assign:Bod', $names);
+        $this->assertContains('Assign:BOD', $names);
+        $this->assertSame(0, DB::table('role_has_permissions')->where('permission_id', $stray->id)->count());
+
+        foreach ([SystemRole::Admin, SystemRole::Koordinator] as $role) {
+            $this->assertContains('Assign:BOD', Role::findByName($role->value)->permissions()->pluck('name')->all(), $role->value);
+        }
+    }
+
+    public function test_the_grant_takes_request_editing_back_from_approvers_and_workers(): void
+    {
+        // The old RoleSeeder gave these roles "Update" on leave, overtime and corrections.
+        $roles = [SystemRole::Approver, SystemRole::Bod, SystemRole::Employee, SystemRole::Intern, SystemRole::Freelancer];
+        foreach ($roles as $role) {
+            Role::findByName($role->value)->givePermissionTo(self::REQUEST_UPDATES);
+        }
+
+        $this->runMigration(self::GRANT_MIGRATION);
+        $this->runMigration();
+
+        foreach ($roles as $role) {
+            $this->assertSame([], array_values(array_intersect(self::REQUEST_UPDATES, Role::findByName($role->value)->permissions()->pluck('name')->all())), $role->value);
+        }
+
+        $this->assertSame([], array_values(array_diff(self::REQUEST_UPDATES, Role::findByName(SystemRole::Admin->value)->permissions()->pluck('name')->all())), 'Admins still edit requests.');
+    }
+
+    public function test_followup_migration_revokes_legacy_request_editing_from_worker_roles_and_is_idempotent(): void
+    {
+        $workerRoles = [SystemRole::Employee, SystemRole::Intern, SystemRole::Freelancer];
+        foreach ($workerRoles as $role) {
+            Role::findByName($role->value)->givePermissionTo(self::REQUEST_UPDATES);
+        }
+
+        $followup = 'migrations/2026_12_17_000001_revoke_legacy_request_update_from_worker_roles.php';
+        $this->runMigration($followup);
+        $this->runMigration($followup);
+
+        foreach ($workerRoles as $role) {
+            $this->assertSame(
+                [],
+                array_values(array_intersect(self::REQUEST_UPDATES, Role::findByName($role->value)->permissions()->pluck('name')->all())),
+                $role->value,
+            );
+        }
+
+        $this->assertSame(
+            [],
+            array_values(array_diff(self::REQUEST_UPDATES, Role::findByName(SystemRole::Admin->value)->permissions()->pluck('name')->all())),
+            'Admins keep request editing permissions.',
+        );
+    }
+
+    private function runMigration(string $migration = self::MIGRATION): void
+    {
+        (require database_path($migration))->up();
     }
 }

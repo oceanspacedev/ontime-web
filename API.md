@@ -109,7 +109,7 @@ Superadmin selalu `all`. Setiap pengguna selalu bisa melihat data miliknya sendi
 | `/master/approvers` | Akun Approver/BOD yang lolos aturan `/master/users`, lalu disaring `company_id`/`division_id` |
 | `/master/job-titles`, `job-levels`, `holidays` | Tidak difilter |
 
-Middleware izin: route `/master/*` memakai `can:ViewAny:<Model>` (izin Spatie/Shield); `/shield/*` hanya untuk Superadmin. Endpoint lain hanya butuh token; izin seperti `Create:LeaveRequest` tidak diperiksa oleh API, jadi aplikasi mobile perlu memakai daftar `permissions` dari `/auth/me` untuk menampilkan menu.
+Middleware izin: `/master/*` memeriksa `can:ViewAny:<Model>` (kecuali endpoint mutasi yang juga memeriksa `Create:<Model>` / `Update:<Model>`), `/shield/*` hanya untuk Superadmin, `/attendance/*` & `/attendances/*` memeriksa `View:AbsenHariIni`, `/leave-requests`, `/overtime-requests`, `/attendance-corrections`, dan mutasi `/resignations` memeriksa `Create:<Model>` (sedangkan `GET /resignations` menerima `ViewAny:Resignation` atau `Create:Resignation`, dan `GET .../{id}` memeriksa hak pemohon/approver), `/kalender-cuti` memeriksa `View:KalenderCuti` (dan menolak profil magang), serta `/team/*` memeriksa izin jadwal/freelancer terkait; aplikasi mobile tetap memakai daftar `permissions` dari `/auth/me` untuk menyembunyikan menu yang tidak diizinkan.
 
 ### 2.4 Hak memproses persetujuan
 
@@ -764,14 +764,14 @@ Keterangan: **Ya** tampilkan; **Tidak** sembunyikan; **Profil** tampilkan bila a
 | Lembur | `/overtime-requests` | `Create:OvertimeRequest` | Profil | Izin | Izin | Izin | Ya | Ya | Ya |
 | Koreksi absensi | `/attendance-corrections` | `Create:AttendanceCorrection` | Profil | Izin | Izin | Izin | Ya | Ya | Ya |
 | Form resign | `/resignations` | `Create:Resignation` | Profil | Izin | Izin | Izin | Ya | Tidak | Tidak |
-| Kalender cuti tim | `/kalender-cuti` | semua kecuali Intern | Ya | Ya | Ya | Ya | Ya | Tidak | Ya |
-| Inbox persetujuan + badge | `/approvals/*` | role Approver/BOD/Superadmin, Admin berdata akses | Ya | Ya | Ya | Ya | Tidak | Tidak | Tidak |
+| Kalender cuti tim | `/kalender-cuti` | `View:KalenderCuti` | Ya | Ya | Ya | Ya | Ya | Tidak | Ya |
+| Inbox persetujuan + badge | `/approvals/*` | `View:ApprovalSaya` | Ya | Ya | Ya | Ya | Tidak | Tidak | Tidak |
 | Referensi master data | `/master/*` | `ViewAny:<Model>` | Ya | Izin | Tidak | Tidak | Tidak | Tidak | Tidak |
 
 Catatan:
 - Freelancer tidak punya cuti tahunan. Tampilkan pilihan `permission` dan `sick` saja, seperti form di panel.
 - Cuti tahunan dan kartu kuotanya hanya untuk karyawan dengan `employee.has_annual_leave` bernilai `true`. Peserta magang dan karyawan lain tetap bisa memilih jenis cuti lainnya.
-- Inbox persetujuan Admin hanya berisi pekerja dalam data aksesnya. Approver/BOD dengan akses `own` akan selalu kosong.
+- Inbox persetujuan Admin hanya berisi pekerja dalam data aksesnya. Approver/BOD dengan akses `own` akan selalu kosong. Akun yang namanya dipasang langsung pada tahap persetujuan yang sedang menunggu tetap menerima pengajuan tersebut dari `/approvals/pending` walau tidak memegang `View:ApprovalSaya`.
 - Riwayat presensi dan laporan berisi data milik sendiri ditambah pekerja dalam data akses. Superadmin melihat seluruh pekerja.
 
 ### 4.2 Halaman dan endpoint

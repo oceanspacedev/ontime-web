@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Concerns\EnforcesResourceDeleteAuthorization;
 use App\Filament\Resources\JobTitleResource\Pages;
 use App\Models\Division;
 use App\Models\JobTitle;
@@ -25,6 +26,8 @@ use UnitEnum;
 
 class JobTitleResource extends Resource
 {
+    use EnforcesResourceDeleteAuthorization;
+
     protected static ?string $model = JobTitle::class;
 
     protected static ?string $modelLabel = 'Nama Posisi';

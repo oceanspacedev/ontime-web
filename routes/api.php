@@ -98,8 +98,9 @@ Route::prefix('v1')->group(function () {
         Route::get('/approvals/pending', [ApprovalApiController::class, 'pending']);
         Route::put('/approvals/{type}/{id}/process', [ApprovalApiController::class, 'process'])->where('id', '[0-9]{1,18}');
 
-        // Team: roster per outlet, schedules ("ViewAny/Update:ShiftSchedule"), freelancers ("*:Freelancer")
-        // and the monthly recap ("ViewAny:Attendance"), for the workers in the data access (TeamApiController).
+        // Team: roster per outlet, schedules ("ViewAny/Update:ShiftSchedule", copying a week "Create:ShiftSchedule"),
+        // freelancers ("*:Freelancer", their accounts also "Create:User") and the monthly recap ("ViewAny:Attendance"),
+        // for the workers in the data access (TeamApiController).
         Route::get('/team/roster', [TeamApiController::class, 'roster']);
         Route::get('/team/week', [TeamApiController::class, 'week']);
         Route::get('/team/options', [TeamApiController::class, 'options']);

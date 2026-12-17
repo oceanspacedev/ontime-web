@@ -222,10 +222,10 @@ class FreelanceResource extends Resource
                                     Toggle::make('create_account')
                                         ->label('Buat akun login')
                                         ->helperText('Password dikirim lewat WhatsApp.')
-                                        ->default(true)
+                                        ->default(fn (): bool => (bool) auth()->user()?->can('Create:User'))
                                         ->live()
                                         ->dehydrated(false)
-                                        ->visibleOn('create'),
+                                        ->visible(fn (string $operation): bool => $operation === 'create' && (bool) auth()->user()?->can('Create:User')),
 
                                     Select::make('user_id')
                                         ->label('Akun User')
@@ -397,13 +397,16 @@ class FreelanceResource extends Resource
                 ->label('Akhiri Kontrak')
                 ->icon('heroicon-o-arrow-right-start-on-rectangle')
                 ->color('danger')
-                ->visible(fn (Freelancer $record): bool => ! app(WorkerAccountService::class)->hasEnded($record))
+                ->visible(fn (Freelancer $record): bool => ! app(WorkerAccountService::class)->hasEnded($record) && static::canManageWorkerProfile($record, 'Update'))
+                ->authorize(fn (Freelancer $record): bool => static::canManageWorkerProfile($record, 'Update'))
                 ->requiresConfirmation()
                 ->modalHeading(fn (Freelancer $record): string => "Akhiri kontrak {$record->full_name}?")
                 ->modalDescription('Akun dinonaktifkan dan jadwal setelah hari ini dihapus. Bisa diaktifkan lagi kapan saja.')
                 ->modalSubmitActionLabel('Akhiri')
                 ->successNotificationTitle('Kontrak diakhiri')
                 ->action(function (Freelancer $record, Action $action): void {
+                    abort_unless(static::canManageWorkerProfile($record, 'Update'), 403);
+
                     app(WorkerAccountService::class)->endContract($record);
                     $action->success();
                 }),
@@ -412,13 +415,16 @@ class FreelanceResource extends Resource
                 ->label('Aktifkan Lagi')
                 ->icon('heroicon-o-arrow-path')
                 ->color('success')
-                ->visible(fn (Freelancer $record): bool => app(WorkerAccountService::class)->hasEnded($record))
+                ->visible(fn (Freelancer $record): bool => app(WorkerAccountService::class)->hasEnded($record) && static::canManageWorkerProfile($record, 'Update'))
+                ->authorize(fn (Freelancer $record): bool => static::canManageWorkerProfile($record, 'Update'))
                 ->requiresConfirmation()
                 ->modalHeading(fn (Freelancer $record): string => "Aktifkan lagi {$record->full_name}?")
                 ->modalDescription('Status kembali Aktif dan akun yang sama bisa dipakai lagi.')
                 ->modalSubmitActionLabel('Aktifkan')
                 ->successNotificationTitle('Freelancer aktif lagi')
                 ->action(function (Freelancer $record, Action $action): void {
+                    abort_unless(static::canManageWorkerProfile($record, 'Update'), 403);
+
                     // Someone else may have been given this number while the contract was closed.
                     if (app(WorkerAccountService::class)->phoneIsTaken($record->phone, $record)) {
                         Notification::make()->title('Belum bisa diaktifkan')->body(WorkerAccountService::PHONE_TAKEN_MESSAGE.' Ubah nomor HP-nya dulu.')->danger()->send();

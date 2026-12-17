@@ -238,9 +238,11 @@ class AppServiceProvider extends ServiceProvider
         });
 
         DeleteBulkAction::configureUsing(function (DeleteBulkAction $action): void {
-            $action->missingBulkProcessingFailureNotificationMessage(
-                fn (int $failureCount): string => "{$failureCount} data tidak dihapus karena masih dipakai oleh data lain atau dilindungi sistem.",
-            );
+            $action
+                ->authorizeIndividualRecords()
+                ->missingBulkProcessingFailureNotificationMessage(
+                    fn (int $failureCount): string => "{$failureCount} data tidak dihapus karena masih dipakai oleh data lain atau dilindungi sistem.",
+                );
         });
     }
 }

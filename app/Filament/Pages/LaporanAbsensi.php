@@ -34,6 +34,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -420,7 +421,8 @@ class LaporanAbsensi extends Page implements HasForms, HasTable
                     ->modalDescription('Apakah Anda yakin ingin menghapus data absensi ini? Setelah dihapus, status absensi user pada tanggal ini akan di-reset.')
                     // Recorded as an admin correction holding the deleted values.
                     ->using(fn (Attendance $record): bool => AttendanceResource::deleteWithAudit($record))
-                    ->visible(fn (): bool => (bool) auth()->user()?->can('Delete:Attendance')),
+                    ->authorize(fn (Attendance $record): Response => AttendanceResource::getDeleteAuthorizationResponse($record))
+                    ->visible(fn (Attendance $record): bool => AttendanceResource::canDelete($record)),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
@@ -430,7 +432,9 @@ class LaporanAbsensi extends Page implements HasForms, HasTable
                         ->modalHeading('Hapus Absensi User Terpilih')
                         ->modalDescription('Apakah Anda yakin ingin menghapus semua data absensi terpilih?')
                         ->using(fn (Collection $records) => $records->each(fn (Attendance $record): bool => AttendanceResource::deleteWithAudit($record)))
-                        ->visible(fn (): bool => (bool) auth()->user()?->can('DeleteAny:Attendance')),
+                        ->authorize(fn (): Response => AttendanceResource::getDeleteAnyAuthorizationResponse())
+                        ->authorizeIndividualRecords(fn (Attendance $record): Response => AttendanceResource::getDeleteAuthorizationResponse($record))
+                        ->visible(fn (): bool => AttendanceResource::canDeleteAny()),
                 ]),
             ]);
     }

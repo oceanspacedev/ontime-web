@@ -26,6 +26,8 @@ use WeakMap;
  */
 trait ScopesToManagedCompanies
 {
+    use EnforcesResourceDeleteAuthorization;
+
     /**
      * accountRolesBeyond() per signed-in user object, so an account list does not query the roles per row.
      *

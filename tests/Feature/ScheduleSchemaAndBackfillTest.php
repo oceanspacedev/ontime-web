@@ -52,9 +52,10 @@ class ScheduleSchemaAndBackfillTest extends TestCase
      * colleague's schedule row a cover replaces; the change-log entries of cover rows approved before the
      * change log existed; the default permissions of every role; the platform settings table; the restored
      * role defaults; the "Impersonate:User" permission; the Superadmin role holding every permission; the
-     * position and major of interns and the tenant's blank certificate).
+     * position and major of interns and the tenant's blank certificate; revoking legacy request-edit
+     * permissions from worker roles).
      */
-    private const LATER_MIGRATION_COUNT = 12;
+    private const LATER_MIGRATION_COUNT = 13;
 
     private Company $company;
 

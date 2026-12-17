@@ -18,6 +18,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -84,10 +85,13 @@ class DivisionApprovalFlowsRelationManager extends RelationManager
                     ->label('Hapus')
                     ->icon(Heroicon::Trash)
                     ->color('danger')
+                    ->visible(fn (ApprovalFlow $record): bool => ApprovalFlowResource::canDelete($record))
+                    ->authorize(fn (ApprovalFlow $record): Response => ApprovalFlowResource::getDeleteAuthorizationResponse($record))
                     ->requiresConfirmation()
                     ->modalHeading('Hapus aturan divisi?')
                     ->modalDescription('Divisi ini kembali memakai alur badan usaha untuk jenis pengajuan ini. Pengajuan yang sedang berjalan tidak berubah.')
                     ->action(function (ApprovalFlow $record): void {
+                        abort_unless(ApprovalFlowResource::canDelete($record), 403);
                         ApprovalFlow::whereKey($this->ruleSteps($record)->modelKeys())->delete();
                         Notification::make()->success()->title('Aturan divisi dihapus')->send();
                     }),

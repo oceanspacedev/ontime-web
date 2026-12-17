@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Concerns\EnforcesResourceDeleteAuthorization;
 use App\Filament\Resources\JobLevelResource\Pages;
 use App\Models\JobLevel;
 use BackedEnum;
@@ -21,6 +22,8 @@ use UnitEnum;
 
 class JobLevelResource extends Resource
 {
+    use EnforcesResourceDeleteAuthorization;
+
     protected static ?string $model = JobLevel::class;
 
     protected static ?string $modelLabel = 'Tingkat Jabatan';
