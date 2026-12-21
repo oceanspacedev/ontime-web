@@ -15,6 +15,7 @@ const TYPE_LABEL: Record<string, string> = {
   sick: 'Sakit',
   maternity: 'Cuti Melahirkan',
   unpaid: 'Cuti Tanpa Gaji',
+  day_off: 'Libur',
 };
 
 export default function LeaveCalendarScreen() {
@@ -35,9 +36,9 @@ export default function LeaveCalendarScreen() {
       ) : calendar.isError ? (
         <ErrorBanner error={calendar.error} onRetry={() => calendar.refetch()} />
       ) : entries.length === 0 ? (
-        <EmptyState icon="people-outline" title="Tidak ada cuti" message="Belum ada rekan yang cuti atau izin di bulan ini." />
+        <EmptyState icon="people-outline" title="Belum ada pengajuan" message="Belum ada rekan yang mengajukan cuti, izin, atau libur bulan ini." />
       ) : (
-        <Group title="Cuti bulan ini">
+        <Group title="Pengajuan bulan ini">
           {entries.map((entry) => (
             <View key={entry.id} style={styles.row}>
               <Avatar name={entry.person_name} size={40} shape="rounded" />

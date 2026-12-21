@@ -21,7 +21,7 @@ export type AttendanceStatus =
 
 export type RequestStatus = 'pending' | 'approved' | 'rejected' | (string & {});
 
-export type LeaveType = 'annual_leave' | 'permission' | 'sick' | 'maternity' | 'unpaid';
+export type LeaveType = 'annual_leave' | 'permission' | 'sick' | 'maternity' | 'unpaid' | 'day_off';
 
 export interface CompanyLocation {
   id: number;

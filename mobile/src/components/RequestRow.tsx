@@ -10,7 +10,7 @@ import { fontSize, makeStyles, radius, spacing, useTheme } from '@/theme';
 export type RequestKind = 'leave' | 'overtime' | 'correction' | 'resignation';
 
 export const REQUEST_KIND_LABEL: Record<RequestKind, string> = {
-  leave: 'Cuti / Izin',
+  leave: 'Cuti, Izin & Libur',
   overtime: 'Lembur',
   correction: 'Koreksi Absensi',
   resignation: 'Pengunduran Diri',
