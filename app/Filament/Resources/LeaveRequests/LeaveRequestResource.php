@@ -45,9 +45,9 @@ class LeaveRequestResource extends Resource
 
     protected static ?string $slug = 'leave-requests';
 
-    protected static ?string $modelLabel = 'Cuti & Izin';
+    protected static ?string $modelLabel = 'Cuti, Izin & Libur';
 
-    protected static ?string $pluralModelLabel = 'Pengajuan Cuti & Izin';
+    protected static ?string $pluralModelLabel = 'Pengajuan Cuti, Izin & Libur';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-calendar-days';
 
@@ -92,7 +92,7 @@ class LeaveRequestResource extends Resource
 
     public static function canDelete(Model $record): bool
     {
-        return static::canManageWorkerRecord($record, 'Delete');
+        return ! $record->isApprovedDayOff() && static::canManageWorkerRecord($record, 'Delete');
     }
 
     public static function canDeleteAny(): bool
@@ -117,6 +117,7 @@ class LeaveRequestResource extends Resource
                 Section::make(fn (Get $get): string => match ($get('leave_type')) {
                     'permission' => 'Form Pengajuan Izin Tidak Masuk',
                     'sick' => 'Form Pengajuan Sakit',
+                    LeaveRequest::TYPE_DAY_OFF => 'Form Pengajuan Libur',
                     default => 'Form Pengajuan Cuti Tahunan',
                 })
                     ->description('Pilih jenis pengajuan, tentukan rentang tanggal, dan isi alasan pendukung.')
@@ -129,6 +130,7 @@ class LeaveRequestResource extends Resource
                                         LeaveRequest::TYPE_ANNUAL => 'Cuti Tahunan (Potong Kuota)',
                                         'permission' => 'Izin Tidak Masuk',
                                         'sick' => 'Sakit (Dengan/Tanpa Surat Dokter)',
+                                        LeaveRequest::TYPE_DAY_OFF => 'Libur (Tanpa Potong Kuota Cuti)',
                                     ];
 
                                     // Only employees HR gave annual leave see it; interns and freelancers never do.
@@ -144,6 +146,7 @@ class LeaveRequestResource extends Resource
                                     return $options;
                                 })
                                 ->default(fn (): string => app(AnnualLeaveService::class)->isEligible(static::leaveWorker(null)) ? LeaveRequest::TYPE_ANNUAL : 'permission')
+                                ->helperText(fn (Get $get): ?string => $get('leave_type') === LeaveRequest::TYPE_DAY_OFF ? LeaveRequest::DAY_OFF_HINT : null)
                                 ->required()
                                 ->live(),
 
@@ -151,6 +154,7 @@ class LeaveRequestResource extends Resource
                                 ->label(fn (Get $get): string => match ($get('leave_type')) {
                                     'permission' => 'Tanggal Mulai Izin',
                                     'sick' => 'Tanggal Mulai Sakit',
+                                    LeaveRequest::TYPE_DAY_OFF => 'Tanggal Mulai Libur',
                                     default => 'Tanggal Mulai Cuti',
                                 })
                                 ->required()
@@ -160,6 +164,7 @@ class LeaveRequestResource extends Resource
                                 ->label(fn (Get $get): string => match ($get('leave_type')) {
                                     'permission' => 'Tanggal Selesai Izin',
                                     'sick' => 'Tanggal Selesai Sakit',
+                                    LeaveRequest::TYPE_DAY_OFF => 'Tanggal Selesai Libur',
                                     default => 'Tanggal Selesai Cuti',
                                 })
                                 ->required()
@@ -169,6 +174,7 @@ class LeaveRequestResource extends Resource
                                 ->label(fn (Get $get): string => match ($get('leave_type')) {
                                     'sick' => 'Surat Keterangan Dokter (Disarankan)',
                                     'permission' => 'Dokumen Pendukung Izin (Opsional)',
+                                    LeaveRequest::TYPE_DAY_OFF => 'Dokumen Pendukung Libur (Opsional)',
                                     default => 'Dokumen Pendukung Cuti (Opsional)',
                                 })
                                 ->directory('leave-attachments')
@@ -186,6 +192,7 @@ class LeaveRequestResource extends Resource
                                 ->label(fn (Get $get): string => match ($get('leave_type')) {
                                     'permission' => 'Alasan / Keterangan Izin',
                                     'sick' => 'Keterangan Sakit / Gejala',
+                                    LeaveRequest::TYPE_DAY_OFF => 'Alasan / Keterangan Libur',
                                     default => 'Alasan / Keterangan Cuti',
                                 })
                                 ->required()
@@ -219,12 +226,13 @@ class LeaveRequestResource extends Resource
                     ->sortable(query: fn (Builder $query, string $direction) => $query),
 
                 TextColumn::make('leave_type')
-                    ->label('Jenis Cuti')
+                    ->label('Jenis Pengajuan')
                     ->badge()
                     ->colors([
                         'info' => 'annual_leave',
                         'warning' => 'permission',
                         'danger' => 'sick',
+                        'gray' => LeaveRequest::TYPE_DAY_OFF,
                     ])
                     ->formatStateUsing(fn (string $state): string => LeaveRequest::typeLabel($state)),
 
@@ -312,8 +320,8 @@ class LeaveRequestResource extends Resource
                         }
 
                         Notification::make()
-                            ->title('Approval Cuti Berhasil!')
-                            ->body('Pengajuan cuti berhasil disetujui.')
+                            ->title('Persetujuan berhasil disimpan')
+                            ->body($record->status === 'approved' ? 'Pengajuan '.LeaveRequest::typeLabel($record->leave_type).' disetujui.' : 'Pengajuan diteruskan ke tahap berikutnya.')
                             ->success()
                             ->send();
                     }),
@@ -342,18 +350,17 @@ class LeaveRequestResource extends Resource
                         }
 
                         Notification::make()
-                            ->title('Pengajuan Cuti Ditolak')
-                            ->body('Pengajuan cuti telah ditolak.')
+                            ->title('Pengajuan '.LeaveRequest::typeLabel($record->leave_type).' ditolak')
                             ->danger()
                             ->send();
                     }),
 
                 EditAction::make()->visible(fn (LeaveRequest $record): bool => static::canEdit($record)),
-                DeleteAction::make()->visible(fn (LeaveRequest $record): bool => static::canDelete($record)),
+                DeleteAction::make()->databaseTransaction()->visible(fn (LeaveRequest $record): bool => static::canDelete($record)),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()->databaseTransaction()->authorizeIndividualRecords(),
                 ]),
             ]);
     }

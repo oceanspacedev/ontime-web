@@ -645,9 +645,8 @@ class AttendanceApiController extends Controller
 
         $date = $attendance->date->toDateString();
 
-        return LeaveRequest::query()
+        return LeaveRequest::approvedLeave()
             ->where($workerKeys)
-            ->where('status', 'approved')
             ->whereDate('start_date', '<=', $date)
             ->whereDate('end_date', '>=', $date)
             ->exists();

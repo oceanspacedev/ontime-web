@@ -141,8 +141,7 @@ final class RosterLiveStateService
             $ids = $ofType->pluck('id')->unique()->all();
             $column = "{$type}_id";
 
-            LeaveRequest::query()
-                ->where('status', 'approved')
+            LeaveRequest::approvedLeave()
                 ->whereIn($column, $ids)
                 ->whereDate('start_date', '<=', $day)
                 ->whereDate('end_date', '>=', $day)

@@ -13,6 +13,7 @@ use App\Models\Company;
 use App\Models\CompanyLocation;
 use App\Models\Division;
 use App\Models\Employee;
+use App\Models\Holiday;
 use App\Models\JobLevel;
 use App\Models\JobTitle;
 use App\Models\LeaveRequest;
@@ -24,6 +25,7 @@ use App\Services\AnnualLeaveService;
 use App\Services\ApprovalFlowService;
 use App\Services\RosterChangeContext;
 use App\Services\ScheduleCopyService;
+use App\Services\SessionResolver;
 use App\Services\ShiftAssignmentService;
 use App\Services\ShiftScheduleSpreadsheet;
 use Filament\Actions\DeleteAction;
@@ -36,6 +38,7 @@ use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Writer\XLSX\Writer as XlsxWriter;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -248,6 +251,67 @@ class LeaveFollowsRosterTest extends TestCase
         }
 
         $this->assertSame('pending', $pending->fresh()->status);
+    }
+
+    public static function fixedHoursPolicies(): array
+    {
+        return [
+            'company hours' => [false],
+            'default shift before first roster' => [true],
+        ];
+    }
+
+    #[DataProvider('fixedHoursPolicies')]
+    public function test_approving_libur_from_the_panel_keeps_fixed_hours_on_the_next_workday(bool $usesRoster): void
+    {
+        $this->company->policy()->update(['uses_shift_roster' => $usesRoster]);
+        $employee = $this->employee();
+        $employee->update(['has_annual_leave' => false, 'shift_id' => $usesRoster ? $this->morning->id : null]);
+        $this->actingAs($employee->user);
+
+        Livewire::test(CreateLeaveRequest::class)
+            ->fillForm(['leave_type' => 'day_off', 'start_date' => '2026-11-23', 'end_date' => '2026-11-23', 'reason' => 'Acara keluarga'])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $leave = LeaveRequest::where('employee_id', $employee->id)->sole();
+        $this->assertSame('pending', $leave->status);
+        $this->assertDatabaseCount('shift_schedules', 0);
+        $this->actingAs($this->superadmin);
+        $this->assertSame('approved', $this->approve($leave)->status);
+
+        $sessions = app(SessionResolver::class);
+        $this->assertSame([], $sessions->sessionsFor($employee, Carbon::parse('2026-11-23')));
+        $tomorrow = $sessions->sessionsFor($employee, Carbon::parse('2026-11-24'));
+        $this->assertCount(1, $tomorrow);
+        $this->assertTrue($tomorrow[0]->isExpected);
+        $this->assertSame([], $this->leaveRowDates($employee));
+    }
+
+    #[DataProvider('fixedHoursPolicies')]
+    public function test_libur_on_fixed_hours_skips_weekends_and_holidays_without_shifts(bool $usesRoster): void
+    {
+        $this->company->policy()->update(['uses_shift_roster' => $usesRoster]);
+        $employee = $this->employee();
+        $employee->update(['shift_id' => $usesRoster ? $this->morning->id : null]);
+        Holiday::create(['name' => 'Libur Perusahaan', 'date' => '2026-11-23', 'company_id' => $this->company->id, 'is_national' => false]);
+        Sanctum::actingAs($employee->user);
+
+        $libur = ['leave_type' => LeaveRequest::TYPE_DAY_OFF];
+        $this->postJson('/api/v1/leave-requests', $libur + $this->payload('2026-11-21', '2026-11-23'))
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.start_date.0', AnnualLeaveService::NO_WORKDAY_MESSAGE.'.');
+
+        $id = $this->postJson('/api/v1/leave-requests', $libur + $this->payload('2026-11-20', '2026-11-24'))
+            ->assertCreated()
+            ->assertJsonPath('data.days_count', 2)
+            ->json('data.id');
+        $this->actingAs($this->superadmin);
+        $this->assertSame(2, $this->approve(LeaveRequest::findOrFail($id))->days_count);
+
+        $dates = ShiftSchedule::where('employee_id', $employee->id)->where('is_day_off', true)->orderBy('date')->get()
+            ->map(fn (ShiftSchedule $row): string => $row->date->toDateString())->all();
+        $this->assertSame(['2026-11-20', '2026-11-24'], $dates);
     }
 
     public function test_a_company_without_rosters_still_charges_every_calendar_day(): void

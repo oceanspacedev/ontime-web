@@ -47,7 +47,7 @@ class CreateLeaveRequest extends CreateRecord
         }
 
         $leaveService = app(AnnualLeaveService::class);
-        $daysCount = count($leaveService->chargedDates($workerProfile, $startDate, $endDate));
+        $daysCount = count($leaveService->chargedDates($workerProfile, $startDate, $endDate, $data['leave_type']));
 
         if ($daysCount === 0) {
             throw ValidationException::withMessages(['data.start_date' => AnnualLeaveService::NO_WORKDAY_MESSAGE.'.']);

@@ -40,7 +40,7 @@ class ApprovalResolvedNotification extends Notification implements ShouldQueue
 
     public function toOneSignal(object $notifiable): OneSignalMessage
     {
-        $label = ApprovalFlowService::requestTypeLabel($this->requestType);
+        $label = ApprovalFlowService::requestTypeLabel($this->requestType, $this->request);
 
         if ($this->status === 'approved') {
             $title = "Pengajuan {$label} disetujui";

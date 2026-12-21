@@ -65,7 +65,7 @@ class StoreLeaveRequest extends FormRequest
                 }
 
                 $leaveService = app(AnnualLeaveService::class);
-                $daysCount = count($leaveService->chargedDates($profile, $startDate, $endDate));
+                $daysCount = count($leaveService->chargedDates($profile, $startDate, $endDate, $this->input('leave_type')));
 
                 if ($daysCount === 0) {
                     $validator->errors()->add('start_date', AnnualLeaveService::NO_WORKDAY_MESSAGE.'.');
