@@ -3,6 +3,7 @@ import type { Company, LeaveType, User } from './api/types';
 export interface LeaveTypeOption {
   value: LeaveType;
   label: string;
+  hint?: string;
 }
 
 const ALL_LEAVE_TYPES: LeaveTypeOption[] = [
@@ -11,6 +12,7 @@ const ALL_LEAVE_TYPES: LeaveTypeOption[] = [
   { value: 'sick', label: 'Sakit' },
   { value: 'maternity', label: 'Cuti Melahirkan' },
   { value: 'unpaid', label: 'Cuti Tanpa Gaji' },
+  { value: 'day_off', label: 'Libur', hint: 'Setelah persetujuan terakhir, jadwal berubah menjadi OFF tanpa mengurangi kuota cuti tahunan.' },
 ];
 
 export type ProfileKind = 'employee' | 'intern' | 'freelancer';
@@ -76,7 +78,7 @@ export function deriveAccess(user: User | null): Access {
   // Annual leave is granted per employee by HR; interns and freelancers never have it.
   const hasAnnualLeave = profileKind === 'employee' && user?.employee?.has_annual_leave === true;
   const leaveTypes = profileKind === 'freelancer'
-    ? ALL_LEAVE_TYPES.filter((type) => type.value === 'permission' || type.value === 'sick')
+    ? ALL_LEAVE_TYPES.filter((type) => type.value === 'permission' || type.value === 'sick' || type.value === 'day_off')
     : ALL_LEAVE_TYPES.filter((type) => type.value !== 'annual_leave' || hasAnnualLeave);
 
   return {

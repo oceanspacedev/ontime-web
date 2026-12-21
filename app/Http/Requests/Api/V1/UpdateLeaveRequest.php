@@ -90,7 +90,10 @@ class UpdateLeaveRequest extends FormRequest
 
                 $leaveService = app(AnnualLeaveService::class);
                 $profile = $leave->getWorkerProfile();
-                $daysCount = $datesChanged ? count($leaveService->chargedDates($profile, $startDate, $endDate)) : (int) $leave->days_count;
+                $type = $this->input('leave_type', $leave->leave_type);
+                $daysCount = $datesChanged || $leave->changesDayOffType($type)
+                    ? count($leaveService->chargedDates($profile, $startDate, $endDate, $type))
+                    : (int) $leave->days_count;
 
                 if ($datesChanged && $daysCount === 0) {
                     $validator->errors()->add('start_date', AnnualLeaveService::NO_WORKDAY_MESSAGE.'.');

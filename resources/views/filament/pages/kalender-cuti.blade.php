@@ -8,14 +8,14 @@
             <div class="flex items-center justify-between mb-4 pb-3 border-b border-gray-200 dark:border-gray-800">
                 <h3 class="text-base font-bold text-gray-900 dark:text-white flex items-center gap-2">
                     <x-heroicon-o-calendar class="w-5 h-5 text-blue-600" />
-                    Jadwal Cuti Tim ({{ $this->leaveRequests->count() }} Pengajuan)
+                    Cuti, Izin &amp; Libur Tim ({{ $this->leaveRequests->count() }} Pengajuan)
                 </h3>
             </div>
 
             @if($this->leaveRequests->isEmpty())
                 <div class="text-center py-12 text-gray-500 dark:text-gray-400">
                     <x-heroicon-o-calendar-days class="w-12 h-12 mx-auto text-gray-400 mb-3" />
-                    <p class="font-medium text-sm">Tidak ada jadwal cuti/izin pada periode ini.</p>
+                    <p class="font-medium text-sm">Belum ada pengajuan cuti, izin, atau libur pada periode ini.</p>
                 </div>
             @else
                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -28,7 +28,7 @@
                                         {{ $leave->status === 'approved' ? 'Disetujui' : 'Pending Approval' }}
                                     </span>
                                     <span class="text-xs font-semibold text-gray-500">
-                                        {{ $leave->days_count }} Hari Cuti
+                                        {{ \App\Models\LeaveRequest::typeLabel($leave->leave_type) }} · {{ $leave->days_count }} hari
                                     </span>
                                 </div>
 

@@ -51,6 +51,12 @@ export default function HistoryScreen() {
             <View style={styles.divider} />
             <SummaryColumn label="Absen" value={summary.total_absent} color={colors.danger} />
           </View>
+          {summary.total_off !== undefined ? (
+            <View style={styles.offRow}>
+              <Text style={styles.offLabel}>Libur</Text>
+              <Text style={styles.offValue}>{summary.total_off} hari</Text>
+            </View>
+          ) : null}
         </Group>
       ) : null}
 
@@ -94,4 +100,14 @@ const useStyles = makeStyles((c) => ({
   columnValue: { fontSize: fontSize.xxl, fontWeight: '700', letterSpacing: -0.4, fontVariant: ['tabular-nums'] },
   columnLabel: { fontSize: fontSize.xs, color: c.textMuted, fontWeight: '500' },
   divider: { width: StyleSheet.hairlineWidth, backgroundColor: c.separator, marginVertical: spacing.xs },
+  offRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: c.separator,
+  },
+  offLabel: { fontSize: fontSize.sm, color: c.textMuted, fontWeight: '500' },
+  offValue: { fontSize: fontSize.sm, fontWeight: '600', fontVariant: ['tabular-nums'] },
 }));

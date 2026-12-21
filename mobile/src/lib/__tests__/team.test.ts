@@ -65,6 +65,20 @@ describe('deriveAccess', () => {
     expect(deriveAccess(user({ roles: ['Koordinator'], permissions: ['View:ApprovalSaya'] })).canApprove).toBe(true);
     expect(deriveAccess(user({ roles: ['Koordinator'], permissions: undefined })).canApprove).toBe(true);
   });
+
+  it('offers Libur to every kind of worker, with a hint that it costs no annual leave', () => {
+    const staff = { full_name: 'Dewi', company: null, has_annual_leave: false } as unknown as User['employee'];
+
+    for (const profile of [{ employee: staff }, { intern: internProfile }, { freelancer: crew }]) {
+      const libur = deriveAccess(user(profile)).leaveTypes.find((type) => type.value === 'day_off');
+
+      expect(libur?.label).toBe('Libur');
+      expect(libur?.hint).toContain('tanpa mengurangi kuota cuti tahunan');
+    }
+
+    expect(deriveAccess(user({ freelancer: crew })).leaveTypes.map((type) => type.value)).toEqual(['permission', 'sick', 'day_off']);
+    expect(deriveAccess(user({ employee: staff })).leaveTypes.map((type) => type.value)).not.toContain('annual_leave');
+  });
 });
 
 describe('roster helpers', () => {

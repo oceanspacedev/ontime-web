@@ -124,7 +124,8 @@ class ShiftSchedule extends Model
     }
 
     /**
-     * Limit a schedule query to the rows that put a worker on a roster: every row except the own row of an
+     * Limit a schedule query to the rows that put a worker on a roster. Exclude days off created by a
+     * day-off approval while they remain OFF, and the own row of an
      * approved off-schedule cover, that is a row the cover approval itself wrote (its "created" entry in the
      * change log has the source "cover"; a cover row written before the change log existed got that entry
      * from a backfill migration) and that is linked to a cover check-in that was not rejected. A
@@ -150,7 +151,14 @@ class ShiftSchedule extends Model
                 ->from('shift_schedule_changes')
                 ->whereColumn('shift_schedule_changes.shift_schedule_id', 'shift_schedules.id')
                 ->where('shift_schedule_changes.action', ShiftScheduleChange::ACTION_CREATED)
-                ->where('shift_schedule_changes.source', 'cover')));
+                ->where('shift_schedule_changes.source', 'cover')))
+            ->where(fn (Builder|QueryBuilder $notRequestedDayOff) => $notRequestedDayOff
+                ->where('shift_schedules.is_day_off', false)
+                ->orWhereNotExists(fn (QueryBuilder $dayOffRequest) => $dayOffRequest->selectRaw('1')
+                    ->from('shift_schedule_changes')
+                    ->whereColumn('shift_schedule_changes.shift_schedule_id', 'shift_schedules.id')
+                    ->where('shift_schedule_changes.action', ShiftScheduleChange::ACTION_CREATED)
+                    ->where('shift_schedule_changes.source', ShiftScheduleChange::SOURCE_DAY_OFF_REQUEST)));
     }
 
     /**

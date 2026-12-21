@@ -44,11 +44,11 @@ class AnnualLeaveService
      * date before the first roster row (fixed hours, the weekdays before a first row in mid-week included)
      * or of a week whose only rows are an approved cover's own rows is charged, as is a blank date of a
      * week without any row: the attendance ledger expects those days too. In any other company every
-     * calendar date is charged.
+     * calendar date is charged for ordinary leave.
      *
      * @return list<string>
      */
-    public function chargedDates(Employee|Intern|Freelancer|null $worker, CarbonInterface $startDate, CarbonInterface $endDate): array
+    public function chargedDates(Employee|Intern|Freelancer|null $worker, CarbonInterface $startDate, CarbonInterface $endDate, ?string $leaveType = null): array
     {
         $start = CarbonImmutable::parse($startDate->toDateString());
         $end = CarbonImmutable::parse($endDate->toDateString());
@@ -58,7 +58,9 @@ class AnnualLeaveService
             $dates[] = $date->toDateString();
         }
 
-        if (! $worker || $dates === [] || ! $worker->loadMissing('company.policy')->company?->policy?->uses_shift_roster) {
+        $usesRoster = $worker?->loadMissing('company.policy')->company?->policy?->uses_shift_roster;
+
+        if (! $worker || $dates === [] || (! $usesRoster && $leaveType !== LeaveRequest::TYPE_DAY_OFF)) {
             return $dates;
         }
 
@@ -87,6 +89,15 @@ class AnnualLeaveService
                 $working[$date] = ($working[$date] ?? false) || ! $row->is_day_off;
             });
 
+        $fixedHoursCalendar = $leaveType === LeaveRequest::TYPE_DAY_OFF && (! $usesRoster || $worker->shift_id)
+            ? ExpectedWorkDays::between($start, $end)
+            : null;
+        $countsOnFixedHours = fn (string $date): bool => $fixedHoursCalendar?->isExpected($date, null, $worker->company_id) ?? true;
+
+        if (! $usesRoster) {
+            return array_values(array_filter($dates, fn (string $date): bool => $working[$date] ?? $countsOnFixedHours($date)));
+        }
+
         ShiftSchedule::whereRosterRow($inRange())
             ->pluck('date')
             ->each(function (mixed $date) use (&$publishedWeeks): void {
@@ -96,13 +107,13 @@ class AnnualLeaveService
         $first = ShiftSchedule::whereRosterRow(ShiftSchedule::query())->where($column, $worker->getKey())->min('date');
         $rosteredSince = $first === null ? null : substr((string) $first, 0, 10);
 
-        return array_values(array_filter($dates, function (string $date) use ($working, $publishedWeeks, $rosteredSince): bool {
+        return array_values(array_filter($dates, function (string $date) use ($working, $publishedWeeks, $rosteredSince, $countsOnFixedHours): bool {
             if (array_key_exists($date, $working)) {
                 return $working[$date];
             }
 
             if ($rosteredSince === null || $date < $rosteredSince) {
-                return true;
+                return $countsOnFixedHours($date);
             }
 
             return ! isset($publishedWeeks[CarbonImmutable::parse($date)->startOfWeek(CarbonInterface::MONDAY)->toDateString()]);
@@ -251,11 +262,9 @@ class AnnualLeaveService
     }
 
     /**
-     * The other leave of the same worker in one of `$statuses` that shares a day with the period, if any.
-     *
-     * @param  list<string>  $statuses
+     * @return Builder<LeaveRequest>
      */
-    public function overlappingLeave(Employee|Intern|Freelancer $profile, CarbonInterface $startDate, CarbonInterface $endDate, ?int $exceptLeaveRequestId = null, array $statuses = ['pending', 'approved']): ?LeaveRequest
+    private function overlappingLeaves(Employee|Intern|Freelancer $profile, CarbonInterface $startDate, CarbonInterface $endDate, ?int $exceptLeaveRequestId): Builder
     {
         $column = match (true) {
             $profile instanceof Employee => 'employee_id',
@@ -265,12 +274,11 @@ class AnnualLeaveService
 
         return LeaveRequest::query()
             ->where($column, $profile->getKey())
-            ->whereIn('status', $statuses)
             ->whereDate('start_date', '<=', $endDate->toDateString())
             ->whereDate('end_date', '>=', $startDate->toDateString())
             ->when($exceptLeaveRequestId, fn ($query) => $query->whereKeyNot($exceptLeaveRequestId))
             ->orderBy('start_date')
-            ->first();
+            ->orderBy('id');
     }
 
     /**
@@ -280,7 +288,9 @@ class AnnualLeaveService
      */
     public function overlapError(Employee|Intern|Freelancer $profile, CarbonInterface $startDate, CarbonInterface $endDate, ?int $exceptLeaveRequestId = null): ?string
     {
-        $overlap = $this->overlappingLeave($profile, $startDate, $endDate, $exceptLeaveRequestId);
+        $overlap = $this->overlappingLeaves($profile, $startDate, $endDate, $exceptLeaveRequestId)
+            ->whereIn('status', ['pending', 'approved'])
+            ->first();
 
         return $overlap
             ? 'Tanggal cuti bertabrakan dengan pengajuan '.LeaveRequest::typeLabel($overlap->leave_type).' Anda pada '.self::periodLabel($overlap).'. Pilih tanggal lain.'
@@ -319,6 +329,12 @@ class AnnualLeaveService
      */
     public function validationError(Employee|Intern|Freelancer|null $profile, ?string $leaveType, int $daysCount, ?int $exceptLeaveRequestId = null, ?CarbonInterface $startDate = null, ?CarbonInterface $endDate = null): ?string
     {
+        if (LeaveRequest::normalizeType($leaveType) === LeaveRequest::TYPE_DAY_OFF) {
+            return $profile && $startDate && $endDate
+                ? app(ShiftAssignmentService::class)->dayOffRequestError($profile, $this->chargedDates($profile, $startDate, $endDate, $leaveType))
+                : null;
+        }
+
         if (LeaveRequest::normalizeType($leaveType) !== LeaveRequest::TYPE_ANNUAL) {
             return null;
         }
@@ -362,6 +378,14 @@ class AnnualLeaveService
         $datesChanged = ($newStartDate && $newStartDate->toDateString() !== $leave->start_date?->toDateString())
             || ($newEndDate && $newEndDate->toDateString() !== $leave->end_date?->toDateString());
 
+        if ($error = $leave->dayOffChangeError($newLeaveType, $newStartDate, $newEndDate)) {
+            return $error;
+        }
+
+        if ($leave->isDayOff() && ! $datesChanged && LeaveRequest::normalizeType($newLeaveType ?? $leave->leave_type) === LeaveRequest::TYPE_DAY_OFF) {
+            return null;
+        }
+
         if ($wasAnnual && ! $datesChanged && $newDaysCount <= (int) $leave->days_count && LeaveRequest::normalizeType($newLeaveType ?? $leave->leave_type) === LeaveRequest::TYPE_ANNUAL) {
             return null;
         }
@@ -379,12 +403,16 @@ class AnnualLeaveService
      */
     public function approvalError(LeaveRequest $leave, bool $lockRows = false): ?string
     {
-        if (LeaveRequest::normalizeType($leave->leave_type) !== LeaveRequest::TYPE_ANNUAL) {
-            return null;
-        }
-
         $profile = $leave->getWorkerProfile();
         $name = $profile?->full_name ?? 'Pekerja ini';
+
+        if ($leave->isDayOff() && ! $profile) {
+            return 'Profil pekerja tidak ditemukan. Pengajuan Libur tidak bisa disetujui.';
+        }
+
+        if (LeaveRequest::normalizeType($leave->leave_type) !== LeaveRequest::TYPE_ANNUAL) {
+            return $profile ? $this->approvedOverlapError($leave, $profile, $lockRows) : null;
+        }
 
         if ($profile instanceof Freelancer || $profile instanceof Intern) {
             $kind = $profile instanceof Intern ? 'peserta magang' : 'freelancer';
@@ -402,10 +430,23 @@ class AnnualLeaveService
             return $error;
         }
 
-        if ($overlap = $this->overlappingLeave($profile, $leave->start_date, $leave->end_date, $leave->getKey(), statuses: ['approved'])) {
-            return "{$name} sudah memiliki pengajuan ".LeaveRequest::typeLabel($overlap->leave_type).' pada '.self::periodLabel($overlap).' yang bertabrakan dengan cuti ini. Tolak pengajuan ini.';
+        return $this->approvedOverlapError($leave, $profile, $lockRows);
+    }
+
+    private function approvedOverlapError(LeaveRequest $leave, Employee|Intern|Freelancer $profile, bool $lockRows): ?string
+    {
+        $approved = $this->overlappingLeaves($profile, $leave->start_date, $leave->end_date, $leave->getKey())
+            ->where('status', 'approved');
+
+        if (! $leave->isDayOff() && LeaveRequest::normalizeType($leave->leave_type) !== LeaveRequest::TYPE_ANNUAL) {
+            $approved->where('leave_type', LeaveRequest::TYPE_DAY_OFF);
         }
 
-        return null;
+        $overlap = $approved->when($lockRows, fn (Builder $query) => $query->lockForUpdate())->first();
+        $thisRequest = $leave->isDayOff() ? 'Libur ini' : 'cuti ini';
+
+        return $overlap
+            ? "{$profile->full_name} sudah memiliki pengajuan ".LeaveRequest::typeLabel($overlap->leave_type).' pada '.self::periodLabel($overlap)." yang bertabrakan dengan {$thisRequest}. Tolak pengajuan ini."
+            : null;
     }
 }

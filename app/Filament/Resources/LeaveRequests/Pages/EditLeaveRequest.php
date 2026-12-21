@@ -16,10 +16,12 @@ class EditLeaveRequest extends EditRecord
 {
     protected static string $resource = LeaveRequestResource::class;
 
+    protected ?bool $hasDatabaseTransactions = true;
+
     protected function getHeaderActions(): array
     {
         return [
-            DeleteAction::make(),
+            DeleteAction::make()->databaseTransaction(),
         ];
     }
 
@@ -33,7 +35,7 @@ class EditLeaveRequest extends EditRecord
     protected function mutateFormDataBeforeSave(array $data): array
     {
         /** @var LeaveRequest $record */
-        $record = $this->getRecord();
+        $record = $this->getRecord()->refreshForUpdate();
 
         $startDate = Carbon::parse($data['start_date'] ?? $record->start_date);
         $endDate = Carbon::parse($data['end_date'] ?? $record->end_date);
@@ -53,7 +55,10 @@ class EditLeaveRequest extends EditRecord
 
         $leaveService = app(AnnualLeaveService::class);
         $profile = $record->getWorkerProfile();
-        $daysCount = $datesChanged ? count($leaveService->chargedDates($profile, $startDate, $endDate)) : (int) $record->days_count;
+        $type = $data['leave_type'] ?? $record->leave_type;
+        $daysCount = $datesChanged || $record->changesDayOffType($type)
+            ? count($leaveService->chargedDates($profile, $startDate, $endDate, $type))
+            : (int) $record->days_count;
 
         if ($datesChanged && $daysCount === 0) {
             throw ValidationException::withMessages(['data.start_date' => AnnualLeaveService::NO_WORKDAY_MESSAGE.'.']);

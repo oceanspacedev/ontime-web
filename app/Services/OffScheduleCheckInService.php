@@ -673,9 +673,8 @@ class OffScheduleCheckInService
 
         $hasLeaveRow = Attendance::query()->where($column, $worker->getKey())->whereDate('date', $day)->where('status', AttendanceStatus::Leave)->exists();
 
-        return $hasLeaveRow || LeaveRequest::query()
+        return $hasLeaveRow || LeaveRequest::approvedLeave()
             ->where($column, $worker->getKey())
-            ->where('status', 'approved')
             ->whereDate('start_date', '<=', $day)
             ->whereDate('end_date', '>=', $day)
             ->exists();

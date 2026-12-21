@@ -76,7 +76,7 @@ class LeaveRequestApiController extends Controller
 
         $startDate = Carbon::parse($request->input('start_date'));
         $endDate = Carbon::parse($request->input('end_date'));
-        $daysCount = count(app(AnnualLeaveService::class)->chargedDates($profile, $startDate, $endDate));
+        $daysCount = count(app(AnnualLeaveService::class)->chargedDates($profile, $startDate, $endDate, $request->input('leave_type')));
 
         if ($daysCount === 0) {
             return $this->noWorkdayResponse();
@@ -126,7 +126,7 @@ class LeaveRequestApiController extends Controller
         }
 
         return response()->json([
-            'message' => 'Pengajuan cuti berhasil dibuat',
+            'message' => $leaveRequest->isDayOff() ? 'Pengajuan Libur berhasil dibuat' : 'Pengajuan cuti berhasil dibuat',
             'data' => new LeaveRequestResource($leaveRequest),
         ], 201);
     }
@@ -168,7 +168,7 @@ class LeaveRequestApiController extends Controller
 
         $data = $request->only(['leave_type', 'start_date', 'end_date', 'reason']);
 
-        if (isset($data['start_date']) || isset($data['end_date'])) {
+        if (isset($data['start_date']) || isset($data['end_date']) || $leaveRequest->changesDayOffType($data['leave_type'] ?? null)) {
             $start = Carbon::parse($data['start_date'] ?? $leaveRequest->start_date);
             $end = Carbon::parse($data['end_date'] ?? $leaveRequest->end_date);
 
@@ -176,7 +176,7 @@ class LeaveRequestApiController extends Controller
                 return response()->json(['message' => 'Tanggal selesai harus sama atau setelah tanggal mulai.', 'errors' => ['end_date' => ['Tanggal selesai harus sama atau setelah tanggal mulai.']]], 422);
             }
 
-            $data['days_count'] = count(app(AnnualLeaveService::class)->chargedDates($leaveRequest->getWorkerProfile() ?? $profile, $start, $end));
+            $data['days_count'] = count(app(AnnualLeaveService::class)->chargedDates($leaveRequest->getWorkerProfile() ?? $profile, $start, $end, $data['leave_type'] ?? $leaveRequest->leave_type));
 
             if ($data['days_count'] === 0) {
                 return $this->noWorkdayResponse();
@@ -231,7 +231,7 @@ class LeaveRequestApiController extends Controller
         }
 
         return response()->json([
-            'message' => 'Pengajuan cuti berhasil diperbarui',
+            'message' => $leaveRequest->isDayOff() ? 'Pengajuan Libur berhasil diperbarui' : 'Pengajuan cuti berhasil diperbarui',
             'data' => new LeaveRequestResource($leaveRequest),
         ]);
     }
@@ -311,7 +311,7 @@ class LeaveRequestApiController extends Controller
         $this->deleteAttachment($leaveRequest->attachment);
 
         return response()->json([
-            'message' => 'Pengajuan cuti berhasil dibatalkan.',
+            'message' => $leaveRequest->isDayOff() ? 'Pengajuan Libur berhasil dibatalkan.' : 'Pengajuan cuti berhasil dibatalkan.',
         ]);
     }
 

@@ -9,6 +9,7 @@
         'cover' => 'Masuk di luar jadwal',
         'correction' => 'Koreksi absensi',
         'lifecycle' => 'Akhir kontrak / resign',
+        \App\Models\ShiftScheduleChange::SOURCE_DAY_OFF_REQUEST => 'Pengajuan Libur',
         'system' => 'Sistem',
     ];
     $describe = function (?array $state): string {

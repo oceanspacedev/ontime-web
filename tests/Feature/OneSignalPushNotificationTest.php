@@ -198,6 +198,32 @@ class OneSignalPushNotificationTest extends TestCase
         ], $requests[2]->data()['data']);
     }
 
+    public function test_rejecting_libur_notifies_both_sides_by_name_and_keeps_the_schedule_unchanged(): void
+    {
+        $this->fakeOneSignal();
+        Sanctum::actingAs($this->employeeUser);
+        $date = today()->next('Monday')->toDateString();
+        $id = $this->postJson('/api/v1/leave-requests', [
+            'leave_type' => 'day_off',
+            'start_date' => $date,
+            'end_date' => $date,
+            'reason' => 'Acara keluarga',
+        ])->assertCreated()->json('data.id');
+
+        Sanctum::actingAs($this->approverUser);
+        $this->putJson("/api/v1/approvals/leave/{$id}/process", [
+            'action' => 'rejected',
+            'rejection_note' => 'Jadwal sudah penuh',
+        ])->assertOk()->assertJsonPath('status', 'rejected');
+
+        $this->assertDatabaseCount('shift_schedules', 0);
+        $this->assertDatabaseCount('attendances', 0);
+        $requests = $this->pushRequests();
+        $this->assertStringContainsString('Pengajuan Libur', $requests[0]->data()['contents']['en']);
+        $this->assertSame('Pengajuan Libur ditolak', $requests[1]->data()['headings']['en']);
+        $this->assertSame('leave', $requests[1]->data()['data']['request_type']);
+    }
+
     public function test_the_requester_gets_a_push_with_the_reason_when_the_request_is_rejected(): void
     {
         $this->fakeOneSignal();

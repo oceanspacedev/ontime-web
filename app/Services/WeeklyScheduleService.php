@@ -137,8 +137,7 @@ final class WeeklyScheduleService
             return $workers;
         }
 
-        $leaves = LeaveRequest::query()
-            ->where('status', 'approved')
+        $leaves = LeaveRequest::approvedLeave()
             ->whereDate('start_date', '<=', $end->toDateString())
             ->whereDate('end_date', '>=', $start->toDateString())
             ->where(fn (Builder $visible) => DataAccessService::scopeWorkerRecords($visible, $user, ['employee', 'intern', 'freelancer']))

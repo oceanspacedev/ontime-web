@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ScrollView } from 'react-native';
 
 import { AttendanceRow } from '@/components/AttendanceRow';
-import { type AnyRequest, RequestRow } from '@/components/RequestRow';
+import { type AnyRequest, REQUEST_KIND_LABEL, RequestRow } from '@/components/RequestRow';
 import { ShiftSwapCard } from '@/components/ShiftSwapCard';
 import { Choice, EmptyState, ErrorBanner, Group, LoadingView, Screen } from '@/components/ui';
 import { approvalsApi, type ApprovalType } from '@/lib/api';
@@ -16,7 +16,7 @@ type Filter = 'all' | ApprovalType | 'shift_swap';
 
 const FILTERS: { value: Filter; label: string }[] = [
   { value: 'all', label: 'Semua' },
-  { value: 'leave', label: 'Cuti / Izin' },
+  { value: 'leave', label: REQUEST_KIND_LABEL.leave },
   { value: 'overtime', label: 'Lembur' },
   { value: 'correction', label: 'Koreksi' },
   { value: 'geofence', label: 'Luar Area' },
@@ -54,7 +54,7 @@ export default function ApprovalsScreen() {
   const show = (type: ApprovalType | 'shift_swap') => filter === 'all' || filter === type;
   const shiftSwaps = data.shift_swaps ?? [];
   const sections: { type: ApprovalType; title: string; items: AnyRequest[] }[] = [
-    { type: 'leave', title: 'Cuti / Izin', items: data.leave_requests.map((item) => ({ kind: 'leave', data: item })) },
+    { type: 'leave', title: REQUEST_KIND_LABEL.leave, items: data.leave_requests.map((item) => ({ kind: 'leave', data: item })) },
     { type: 'overtime', title: 'Lembur', items: data.overtime_requests.map((item) => ({ kind: 'overtime', data: item })) },
     { type: 'correction', title: 'Koreksi Absensi', items: data.attendance_corrections.map((item) => ({ kind: 'correction', data: item })) },
     { type: 'resignation', title: 'Pengunduran Diri', items: data.resignations.map((item) => ({ kind: 'resignation', data: item })) },
