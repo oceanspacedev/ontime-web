@@ -10,6 +10,7 @@ use App\Models\CompanyLocation;
 use App\Models\Division;
 use App\Models\Freelancer;
 use App\Models\Holiday;
+use App\Models\LeaveRequest;
 use App\Models\Shift;
 use App\Models\ShiftSchedule;
 use App\Models\User;
@@ -191,6 +192,25 @@ class ReportRosterAccuracyTest extends TestCase
         $this->assertEquals(
             ['present_days' => 1, 'off_days' => 1, 'scheduled_days' => 0, 'absent_days' => 0, 'worked_hours' => 4.0],
             array_intersect_key($row, array_flip(['present_days', 'off_days', 'scheduled_days', 'absent_days', 'worked_hours'])),
+        );
+    }
+
+    public function test_api_counts_a_rostered_day_off_apart_from_leave_and_absence(): void
+    {
+        $worker = $this->freelancer('Libur Terjadwal');
+        $this->schedule($worker, '2026-11-02');
+        ShiftSchedule::create(['freelancer_id' => $worker->id, 'date' => '2026-11-03', 'is_day_off' => true]);
+        $this->schedule($worker, '2026-11-04');
+        LeaveRequest::create(['freelancer_id' => $worker->id, 'leave_type' => 'sick', 'start_date' => '2026-11-04', 'end_date' => '2026-11-04', 'days_count' => 1, 'charged_dates' => ['2026-11-04'], 'reason' => 'Demam', 'status' => 'approved']);
+        ShiftSchedule::create(['freelancer_id' => $worker->id, 'date' => '2026-11-05', 'is_day_off' => true]);
+        $this->schedule($worker, '2026-11-06');
+        $this->schedule($worker, '2026-11-07');
+
+        $summary = $this->getJson('/api/v1/laporan-absensi?start_date=2026-11-02&end_date=2026-11-07')->assertOk()->json('summary');
+
+        $this->assertSame(
+            ['total_present' => 0, 'total_leave' => 1, 'total_absent' => 3, 'total_off' => 2],
+            array_intersect_key($summary, array_flip(['total_present', 'total_leave', 'total_absent', 'total_off'])),
         );
     }
 

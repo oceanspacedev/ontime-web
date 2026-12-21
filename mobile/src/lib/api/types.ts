@@ -507,6 +507,7 @@ export interface AttendanceReportResponse extends Paginated<Attendance, Paginati
     total_missing_check_out?: number;
     total_worked_hours?: number;
     total_overtime_hours?: number;
+    total_off?: number;
   };
 }
 

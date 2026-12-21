@@ -145,6 +145,7 @@ class ReportAndCalendarApiController extends Controller
                 'total_missing_check_out' => $summary['missing_check_out_days'],
                 'total_worked_hours' => round($summary['worked_minutes'] / 60, 2),
                 'total_overtime_hours' => round($summary['overtime_minutes'] / 60, 2),
+                'total_off' => $summary['off_days'],
             ],
             'data' => AttendanceResource::collection($attendances->items()),
             'pagination' => [
