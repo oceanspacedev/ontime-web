@@ -1163,9 +1163,8 @@ class AttendanceCorrection extends Model
             ->whereNull('check_in')
             ->exists();
 
-        return $hasLeaveRow && LeaveRequest::query()
+        return $hasLeaveRow && LeaveRequest::approvedLeave()
             ->where($workerKey)
-            ->where('status', 'approved')
             ->whereDate('start_date', '<=', $date)
             ->whereDate('end_date', '>=', $date)
             ->exists();

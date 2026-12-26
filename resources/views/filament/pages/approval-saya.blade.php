@@ -182,7 +182,7 @@
         {{-- ====================== CUTI / IZIN ====================== --}}
         @if($pendingLeaves->isNotEmpty())
             <x-filament::section class="mb-6">
-                <x-slot name="heading">Pengajuan Cuti / Izin ({{ $pendingLeaves->count() }})</x-slot>
+                <x-slot name="heading">Pengajuan Cuti, Izin &amp; Libur ({{ $pendingLeaves->count() }})</x-slot>
 
                 <div class="space-y-3">
                     @foreach($pendingLeaves as $item)

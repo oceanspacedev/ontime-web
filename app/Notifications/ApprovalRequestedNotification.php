@@ -38,7 +38,7 @@ class ApprovalRequestedNotification extends Notification implements ShouldQueue
 
     public function toOneSignal(object $notifiable): OneSignalMessage
     {
-        $label = ApprovalFlowService::requestTypeLabel($this->requestType);
+        $label = ApprovalFlowService::requestTypeLabel($this->requestType, $this->request);
 
         $title = $this->isNewRequest
             ? 'Pengajuan baru menunggu persetujuan Anda'

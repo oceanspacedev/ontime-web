@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, type Href } from 'expo-router';
 import { Linking, Pressable, View } from 'react-native';
 
+import { REQUEST_KIND_LABEL } from '@/components/RequestRow';
 import { TODAY_GROUP_TITLE, TodayCard } from '@/components/TodayCard';
 import { Avatar, ErrorBanner, Group, IconButton, type IconName, LoadingView, Notice, ProgressBar, QuickAction, Row, Screen, SectionTitle, Text } from '@/components/ui';
 import { useAccess } from '@/hooks/useAccess';
@@ -94,7 +95,7 @@ export default function HomeScreen() {
 
   // Only what the bottom bar does not already offer: Riwayat and Persetujuan have their own tabs.
   const menu: MenuItem[] = [
-    ...(access.canRequestLeave ? [{ key: 'leave', label: 'Cuti / Izin', icon: 'sunny-outline', href: '/request/leave/new' } as MenuItem] : []),
+    ...(access.canRequestLeave ? [{ key: 'leave', label: REQUEST_KIND_LABEL.leave, icon: 'sunny-outline', href: '/request/leave/new' } as MenuItem] : []),
     ...(access.canRequestOvertime ? [{ key: 'overtime', label: 'Lembur', icon: 'moon-outline', href: '/request/overtime/new' } as MenuItem] : []),
     ...(access.canRequestCorrection ? [{ key: 'correction', label: 'Koreksi', icon: 'create-outline', href: '/request/correction/new' } as MenuItem] : []),
     ...(access.canSeeLeaveCalendar ? [{ key: 'calendar', label: 'Kalender Cuti', icon: 'people-outline', href: '/calendar' } as MenuItem] : []),

@@ -83,6 +83,7 @@ export default function NewLeaveScreen() {
   };
 
   const days = startDate && endDate && endDate >= startDate ? Math.round((Date.parse(endDate) - Date.parse(startDate)) / 86400000) + 1 : null;
+  const leaveTypeHint = access.leaveTypes.find((type) => type.value === leaveType)?.hint;
   const generalError = unshownErrorMessage(submit.error, SHOWN_FIELDS);
 
   return (
@@ -95,6 +96,7 @@ export default function NewLeaveScreen() {
       }>
       <Group title="Jenis pengajuan" padded>
         <Choice options={access.leaveTypes} value={leaveType} onChange={setLeaveType} />
+        {leaveTypeHint ? <Notice tone="info" message={leaveTypeHint} /> : null}
         {errors.leave_type ? <Notice tone="danger" message={errors.leave_type} /> : null}
       </Group>
       <Group title="Tanggal" padded>

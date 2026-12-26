@@ -473,11 +473,12 @@ class OldClientContractTest extends TestCase
         }
 
         // Added by the attendance ledger, after the four keys the released app reads.
-        $this->assertSame(['total_present', 'total_late', 'total_leave', 'total_absent', 'total_pending', 'total_missing_check_out', 'total_worked_hours', 'total_overtime_hours'], array_keys($response->json('summary')));
+        $this->assertSame(['total_present', 'total_late', 'total_leave', 'total_absent', 'total_pending', 'total_missing_check_out', 'total_worked_hours', 'total_overtime_hours', 'total_off'], array_keys($response->json('summary')));
         $this->assertIsInt($response->json('summary.total_pending'));
         $this->assertIsInt($response->json('summary.total_missing_check_out'));
         $this->assertIsNumeric($response->json('summary.total_worked_hours'));
         $this->assertIsNumeric($response->json('summary.total_overtime_hours'));
+        $this->assertIsInt($response->json('summary.total_off'));
 
         $this->assertSame(1, $response->json('summary.total_present'));
         $this->assertCount(1, $response->json('data'));

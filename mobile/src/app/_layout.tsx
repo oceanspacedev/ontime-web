@@ -14,6 +14,7 @@ import { View } from 'react-native';
 
 import { StackHeader } from '@/components/navigation';
 import { OfflineBanner } from '@/components/OfflineBanner';
+import { REQUEST_KIND_LABEL } from '@/components/RequestRow';
 import { LoadingView } from '@/components/ui';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { initPush } from '@/lib/onesignal';
@@ -122,7 +123,7 @@ function RootLayout() {
               <Stack.Screen name="attendance/master-face" options={{ title: 'Foto Profil' }} />
               <Stack.Screen name="attendance/[id]" options={{ title: 'Detail Presensi' }} />
               <Stack.Screen name="calendar" options={{ title: 'Kalender Cuti Tim' }} />
-              <Stack.Screen name="request/leave/new" options={{ title: 'Ajukan Cuti / Izin' }} />
+              <Stack.Screen name="request/leave/new" options={{ title: `Ajukan ${REQUEST_KIND_LABEL.leave}` }} />
               <Stack.Screen name="request/overtime/new" options={{ title: 'Ajukan Lembur' }} />
               <Stack.Screen name="request/correction/new" options={{ title: 'Ajukan Koreksi Absensi' }} />
               <Stack.Screen name="request/resignation/new" options={{ title: 'Pengunduran Diri' }} />

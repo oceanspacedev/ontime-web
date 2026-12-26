@@ -24,10 +24,12 @@ class ShiftScheduleChange extends Model
 
     public const ACTION_DELETED = 'deleted';
 
+    public const SOURCE_DAY_OFF_REQUEST = 'day_off_request';
+
     /**
      * Channels a roster change can come from.
      */
-    public const SOURCES = ['panel', 'api', 'import', 'copy', 'swap', 'cover', 'correction', 'lifecycle', 'system'];
+    public const SOURCES = ['panel', 'api', 'import', 'copy', 'swap', 'cover', 'correction', 'lifecycle', self::SOURCE_DAY_OFF_REQUEST, 'system'];
 
     protected $fillable = [
         'shift_schedule_id',

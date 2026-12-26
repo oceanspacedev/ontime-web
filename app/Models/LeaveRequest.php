@@ -4,7 +4,9 @@ namespace App\Models;
 
 use App\Enums\AttendanceStatus;
 use App\Services\AnnualLeaveService;
+use App\Services\ApprovalFlowService;
 use App\Services\OvertimeRequestService;
+use App\Services\ShiftAssignmentService;
 use App\Traits\ScopesToWorkerVisibility;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
@@ -23,6 +25,12 @@ class LeaveRequest extends Model
     /** The only leave type that uses the yearly quota. */
     public const TYPE_ANNUAL = 'annual_leave';
 
+    public const TYPE_DAY_OFF = 'day_off';
+
+    public const DAY_OFF_HINT = 'Setelah persetujuan terakhir, jadwal berubah menjadi OFF tanpa mengurangi kuota cuti tahunan.';
+
+    public const DAY_OFF_CHANGE_MESSAGE = 'Jenis dan tanggal Libur tidak bisa diubah setelah pengajuan diproses.';
+
     /**
      * Leave types shared by the panel and the API, with their labels.
      *
@@ -34,6 +42,7 @@ class LeaveRequest extends Model
         'sick' => 'Sakit',
         'maternity' => 'Cuti Melahirkan',
         'unpaid' => 'Cuti Tanpa Gaji',
+        self::TYPE_DAY_OFF => 'Libur',
     ];
 
     /**
@@ -115,6 +124,14 @@ class LeaveRequest extends Model
      */
     protected static function booted(): void
     {
+        static::deleting(function (LeaveRequest $leave): void {
+            $current = static::query()->lockForUpdate()->find($leave->getKey(), ['leave_type', 'status']);
+
+            if ($current?->isApprovedDayOff()) {
+                throw ValidationException::withMessages(['request' => 'Libur yang sudah disetujui tidak bisa dihapus. Ubah jadwalnya lewat Jadwal Shift.']);
+            }
+        });
+
         static::deleted(function (LeaveRequest $leave): void {
             if ($leave->status === 'approved' && $leave->start_date && $leave->end_date) {
                 $leave->undoLeaveRows($leave->chargedDateStrings());
@@ -172,6 +189,41 @@ class LeaveRequest extends Model
     public function isFromFreelancer(): bool
     {
         return $this->freelancer_id !== null;
+    }
+
+    public function isDayOff(): bool
+    {
+        return self::normalizeType($this->leave_type) === self::TYPE_DAY_OFF;
+    }
+
+    public function scopeApprovedLeave(Builder $query): Builder
+    {
+        return $query->where('status', 'approved')->where('leave_type', '!=', self::TYPE_DAY_OFF);
+    }
+
+    public function isApprovedDayOff(): bool
+    {
+        return $this->isDayOff() && $this->status === 'approved';
+    }
+
+    public function changesDayOffType(?string $newType): bool
+    {
+        return $newType !== null && $this->isDayOff() !== ($newType === self::TYPE_DAY_OFF);
+    }
+
+    public function dayOffChangeError(?string $newType, ?CarbonInterface $newStartDate = null, ?CarbonInterface $newEndDate = null): ?string
+    {
+        $newType = self::normalizeType($newType ?? $this->leave_type);
+
+        if (! $this->isDayOff() && $newType !== self::TYPE_DAY_OFF) {
+            return null;
+        }
+
+        $changed = $newType !== self::normalizeType($this->leave_type)
+            || ($newStartDate && $newStartDate->toDateString() !== $this->start_date?->toDateString())
+            || ($newEndDate && $newEndDate->toDateString() !== $this->end_date?->toDateString());
+
+        return $changed && ! ApprovalFlowService::isUntouchedByApprovers($this) ? self::DAY_OFF_CHANGE_MESSAGE : null;
     }
 
     /**
@@ -392,6 +444,12 @@ class LeaveRequest extends Model
      */
     public function applyLeave(): void
     {
+        if ($this->isDayOff()) {
+            app(ShiftAssignmentService::class)->applyApprovedDayOff($this);
+
+            return;
+        }
+
         $notes = 'Cuti / Izin Disetujui: '.$this->reason;
         $existingDates = [];
 

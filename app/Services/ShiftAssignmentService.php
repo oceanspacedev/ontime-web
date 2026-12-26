@@ -9,8 +9,10 @@ use App\Models\Employee;
 use App\Models\Freelancer;
 use App\Models\Intern;
 use App\Models\LeaveRequest;
+use App\Models\OvertimeRequest;
 use App\Models\Shift;
 use App\Models\ShiftSchedule;
+use App\Models\ShiftScheduleChange;
 use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -596,6 +598,131 @@ final class ShiftAssignmentService
 
             return $row;
         }));
+    }
+
+    /**
+     * @throws ValidationException when a date cannot become a day off
+     */
+    public function applyApprovedDayOff(LeaveRequest $request): void
+    {
+        $reason = 'Pengajuan Libur #'.$request->getKey();
+        RosterChangeContext::run(ShiftScheduleChange::SOURCE_DAY_OFF_REQUEST, $reason, fn () => DB::transaction(function () use ($request): void {
+            $request->refreshForUpdate();
+
+            if (! $request->isApprovedDayOff() || ! ($worker = $request->getWorkerProfile())) {
+                throw ValidationException::withMessages(['approve' => 'Pengajuan Libur tidak dapat diterapkan. Periksa status dan profil pekerja.']);
+            }
+
+            $dates = $request->chargedDateStrings();
+
+            if ($dates === []) {
+                return;
+            }
+
+            $this->lockWorker($worker);
+            $schedules = $this->dayOffSchedules($worker, $dates, lock: true);
+
+            if ($error = $this->dayOffConflict($worker, $dates, $schedules, lock: true)) {
+                throw ValidationException::withMessages(['approve' => $error.' Periksa jadwal atau tolak pengajuan Libur ini.']);
+            }
+
+            foreach ($dates as $date) {
+                $rows = $schedules->get($date, collect());
+                $schedule = $rows->first() ?? new ShiftSchedule([
+                    $this->workerColumn($worker) => $worker->getKey(),
+                    'date' => $date,
+                    'sequence' => $this->newScheduleSequence($worker, $date, $rows),
+                    'created_by' => auth()->id(),
+                ]);
+
+                if (! $schedule->is_day_off) {
+                    $schedule->fill(['is_day_off' => true])->save();
+                }
+            }
+
+            $request->update(['charged_dates' => []]);
+        }));
+    }
+
+    /**
+     * @param  list<string>  $dates
+     */
+    public function dayOffRequestError(Employee|Intern|Freelancer $worker, array $dates): ?string
+    {
+        if ($dates === []) {
+            return AnnualLeaveService::NO_WORKDAY_MESSAGE.'.';
+        }
+
+        $error = $this->dayOffConflict($worker, $dates, $this->dayOffSchedules($worker, $dates));
+
+        return $error ? $error.' Pilih tanggal lain.' : null;
+    }
+
+    /**
+     * @param  non-empty-list<string>  $dates
+     * @return Collection<string, Collection<int, ShiftSchedule>>
+     */
+    private function dayOffSchedules(Employee|Intern|Freelancer $worker, array $dates, bool $lock = false): Collection
+    {
+        return ShiftSchedule::query()
+            ->where($this->workerColumn($worker), $worker->getKey())
+            ->where('date', '>=', min($dates))
+            ->where('date', '<', Carbon::parse(max($dates))->addDay()->toDateString())
+            ->when($lock, fn ($query) => $query->lockForUpdate())
+            ->get()
+            ->groupBy(fn (ShiftSchedule $row): string => $row->date->toDateString());
+    }
+
+    /**
+     * @param  non-empty-list<string>  $dates
+     * @param  Collection<string, Collection<int, ShiftSchedule>>  $schedules
+     */
+    private function dayOffConflict(Employee|Intern|Freelancer $worker, array $dates, Collection $schedules, bool $lock = false): ?string
+    {
+        $column = $this->workerColumn($worker);
+        $start = min($dates);
+        $until = Carbon::parse(max($dates))->addDay()->toDateString();
+        $checkIns = Attendance::query()
+            ->where($column, $worker->getKey())
+            ->where('date', '>=', $start)
+            ->where('date', '<', $until)
+            ->whereNotNull('check_in')
+            ->where(fn ($query) => $query->whereNull('status')->orWhere('status', '!=', AttendanceStatus::Rejected->value))
+            ->when($lock, fn ($query) => $query->lockForUpdate())
+            ->pluck('date')
+            ->mapWithKeys(fn ($date): array => [Carbon::parse($date)->toDateString() => true]);
+        $overtime = OvertimeRequest::query()
+            ->where($column, $worker->getKey())
+            ->where('date', '>=', $start)
+            ->where('date', '<', $until)
+            ->whereIn('status', ['pending', 'approved'])
+            ->when($lock, fn ($query) => $query->lockForUpdate())
+            ->pluck('date')
+            ->mapWithKeys(fn ($date): array => [Carbon::parse($date)->toDateString() => true]);
+
+        foreach ($dates as $date) {
+            $day = Carbon::parse($date);
+
+            if ($error = $this->dateError($worker, $day)) {
+                return $error;
+            }
+
+            $label = $day->format('d/m/Y');
+
+            if ($schedules->get($date)?->count() > 1) {
+                return "Tanggal {$label} punya lebih dari satu jadwal.";
+            }
+
+            if ($checkIns->has($date)) {
+                return "Sudah ada presensi pada tanggal {$label}.";
+            }
+
+            if ($overtime->has($date)) {
+                return "Sudah ada pengajuan lembur pada tanggal {$label}.";
+            }
+        }
+
+        return null;
     }
 
     /**

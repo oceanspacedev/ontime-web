@@ -242,7 +242,7 @@ class ApprovalFlowService
 
                     $type = $this->requestTypeOf($request);
                     $workerName = $this->workerOf($request)?->full_name ?? 'Pengguna';
-                    $label = self::requestTypeLabel($type);
+                    $label = self::requestTypeLabel($type, $request);
                     $waiting = (int) $stalledSince->diffInDays(now());
 
                     foreach ($this->getUsersAuthorizedForCurrentStep($request) as $approver) {
@@ -275,8 +275,12 @@ class ApprovalFlowService
         return $since ? Carbon::parse($since) : null;
     }
 
-    public static function requestTypeLabel(string $requestType): string
+    public static function requestTypeLabel(string $requestType, ?Model $request = null): string
     {
+        if ($request instanceof LeaveRequest && $request->isDayOff()) {
+            return LeaveRequest::typeLabel($request->leave_type);
+        }
+
         return self::REQUEST_TYPE_LABELS[$requestType] ?? $requestType;
     }
 
@@ -549,9 +553,10 @@ class ApprovalFlowService
             : ($requestModel->employee?->full_name ?? 'Pengguna');
 
         // A round about the check-out only says so: rejecting it voids the check-out, not the check-in.
+        $label = self::requestTypeLabel($requestType, $requestModel);
         $body = $requestModel instanceof Attendance && $requestModel->pending_punch === Attendance::PUNCH_CHECK_OUT
             ? "Absen pulang {$workerName} menunggu persetujuan Anda. Absen masuknya sudah tercatat; menolak hanya membatalkan absen pulang."
-            : "Pengajuan {$requestType} dari {$workerName} menunggu persetujuan Anda.";
+            : "Pengajuan {$label} dari {$workerName} menunggu persetujuan Anda.";
 
         foreach ($this->getUsersAuthorizedForCurrentStep($requestModel) as $approverUser) {
             Notification::make()
@@ -810,7 +815,7 @@ class ApprovalFlowService
 
         // The days are recounted from the roster as it stands now and frozen: days_count, the leave rows and
         // every report use this list from here on. The quota below is checked with the recount.
-        $chargedDates = app(AnnualLeaveService::class)->chargedDates($profile, $leave->start_date, $leave->end_date);
+        $chargedDates = app(AnnualLeaveService::class)->chargedDates($profile, $leave->start_date, $leave->end_date, $leave->leave_type);
 
         if ($chargedDates === []) {
             throw ValidationException::withMessages([
